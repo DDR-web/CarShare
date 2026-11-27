@@ -1,0 +1,25 @@
+*.iml
+.gradle
+/local.properties
+local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+app/build/
+build/
+.superpowers/
+compact_home.png
+
+# Private Firebase & signing files (never commit!)
+app/google-services.json
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+credentials.json
+*.jks
+*.keystore
+*.apk
+*.aab

@@ -1,0 +1,338 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the CarShare app (Firestore Standard Edition, Firebase
+// Anonymous Authentication, multi-group isolation):
+//
+// Collection: invites
+// Document ID: {inviteCode} - 6 uppercase alphanumeric chars (^[A-Z0-9]{6}$)
+// Fields:
+//   - groupId: string (required, immutable, 1..64 chars, ^[a-zA-Z0-9_-]{1,64}$) - target group ID
+//   - createdByUid: string (required, immutable, == request.auth.uid, 1..128 chars) - creator UID
+//   - createdAt: timestamp (required, immutable) - creation timestamp
+//
+// Collection: groups
+// Document ID: {groupId} - random UUID / safe ID (^[a-zA-Z0-9_-]{1,64}$)
+// Fields:
+//   - inviteCode: string (required, immutable, ^[A-Z0-9]{6}$) - active invite code
+//   - memberUids: list<string> (required, max 20; create: [auth.uid]; update: unchanged, self-remove, or invite-verified self-add)
+//   - users: list<string> (required, 1..20 driver names, each 1..80 chars)
+//   - fuelLevel: int (required, 0..100)
+//   - carLocation: string (required, 0..200 chars)
+//   - carModelId: string (required, 1..64 chars)
+//   - propulsionType: string (required, enum: 'FUEL' | 'BATTERY')
+//   - homeLat: number | null (optional, -90..90 when non-null)
+//   - homeLon: number | null (optional, -180..180 when non-null)
+//   - homeAddressHint: string | null (optional, 0..120 chars when non-null)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: groups/{groupId}/bookings
+// Document ID: {bookingId} - 1..64 chars, must equal document field `id`
+// Fields:
+//   - id: string (required, immutable, == bookingId, 1..64 chars)
+//   - data: string (required, 1..20 chars)
+//   - oraInizio: string (required, 1..10 chars)
+//   - oraFine: string (required, 1..10 chars)
+//   - conducente: string (required, 1..80 chars)
+//   - note: string (required, 0..500 chars)
+//   - createdByUid: string (required, immutable, == request.auth.uid on create, 1..128 chars)
+//   - updatedAt: timestamp (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (includes Firebase Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches a specific UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify createdByUid matches the authenticated user on create
+    function uidUnchanged() {
+      return !('createdByUid' in request.resource.data) ||
+             request.resource.data.createdByUid == request.auth.uid;
+    }
+
+    // Verify createdByUid is not modified on update
+    function uidNotModified() {
+      return !('createdByUid' in request.resource.data) ||
+             request.resource.data.createdByUid == resource.data.createdByUid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate safe document/group ID (prevents path segment injection)
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,64}$');
+    }
+
+    // Validate 6-character uppercase alphanumeric invite code
+    function isValidInviteCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    // Validate required string field length
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate optional nullable string field
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    // Validate optional nullable number within inclusive range (also rejects NaN/Infinity)
+    function isValidOptionalNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number &&
+              data[field] >= minVal &&
+              data[field] <= maxVal);
+    }
+
+    // Deep inspection helper for a single slot in a list of strings
+    function isValidStringSlot(list, idx, minLen, maxLen) {
+      return list.size() <= idx ||
+             (list[idx] is string &&
+              list[idx].size() >= minLen &&
+              list[idx].size() <= maxLen);
+    }
+
+    // Validate driver display name list (1..20 non-empty strings, max 80 chars each)
+    function isValidDriverList(users) {
+      return users is list &&
+             users.size() >= 1 &&
+             users.size() <= 20 &&
+             isValidStringSlot(users, 0, 1, 80) &&
+             isValidStringSlot(users, 1, 1, 80) &&
+             isValidStringSlot(users, 2, 1, 80) &&
+             isValidStringSlot(users, 3, 1, 80) &&
+             isValidStringSlot(users, 4, 1, 80) &&
+             isValidStringSlot(users, 5, 1, 80) &&
+             isValidStringSlot(users, 6, 1, 80) &&
+             isValidStringSlot(users, 7, 1, 80) &&
+             isValidStringSlot(users, 8, 1, 80) &&
+             isValidStringSlot(users, 9, 1, 80) &&
+             isValidStringSlot(users, 10, 1, 80) &&
+             isValidStringSlot(users, 11, 1, 80) &&
+             isValidStringSlot(users, 12, 1, 80) &&
+             isValidStringSlot(users, 13, 1, 80) &&
+             isValidStringSlot(users, 14, 1, 80) &&
+             isValidStringSlot(users, 15, 1, 80) &&
+             isValidStringSlot(users, 16, 1, 80) &&
+             isValidStringSlot(users, 17, 1, 80) &&
+             isValidStringSlot(users, 18, 1, 80) &&
+             isValidStringSlot(users, 19, 1, 80);
+    }
+
+    // Check if the authenticated user is a member of the specified existing group
+    function isGroupMember(groupId) {
+      let groupPath = /databases/$(database)/documents/groups/$(groupId);
+      return isAuthenticated() &&
+             exists(groupPath) &&
+             request.auth.uid in get(groupPath).data.memberUids;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidInvite(data) {
+      return hasOnlyAllowedFields(['groupId', 'createdByUid', 'createdAt']) &&
+             hasRequiredFields(['groupId', 'createdByUid', 'createdAt']) &&
+             isValidId(data.groupId) &&
+             isValidString(data.createdByUid, 1, 128) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidGroup(data) {
+      return hasOnlyAllowedFields([
+               'inviteCode', 'memberUids', 'users', 'fuelLevel',
+               'carLocation', 'carModelId', 'propulsionType',
+               'homeLat', 'homeLon', 'homeAddressHint',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'inviteCode', 'memberUids', 'users', 'fuelLevel',
+               'carLocation', 'carModelId', 'propulsionType',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidInviteCode(data.inviteCode) &&
+             data.memberUids is list &&
+             data.memberUids.size() <= 20 &&
+             isValidDriverList(data.users) &&
+             data.fuelLevel is int &&
+             data.fuelLevel >= 0 &&
+             data.fuelLevel <= 100 &&
+             isValidString(data.carLocation, 0, 200) &&
+             isValidString(data.carModelId, 1, 64) &&
+             data.propulsionType is string &&
+             data.propulsionType in ['FUEL', 'BATTERY'] &&
+             isValidOptionalNumberRange(data, 'homeLat', -90, 90) &&
+             isValidOptionalNumberRange(data, 'homeLon', -180, 180) &&
+             isValidOptionalNullableString(data, 'homeAddressHint', 0, 120) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, bookingId) {
+      return hasOnlyAllowedFields([
+               'id', 'data', 'oraInizio', 'oraFine',
+               'conducente', 'note', 'createdByUid', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id', 'data', 'oraInizio', 'oraFine',
+               'conducente', 'note', 'createdByUid', 'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == bookingId &&
+             isValidString(data.data, 1, 20) &&
+             isValidString(data.oraInizio, 1, 10) &&
+             isValidString(data.oraFine, 1, 10) &&
+             isValidString(data.conducente, 1, 80) &&
+             isValidString(data.note, 0, 500) &&
+             isValidString(data.createdByUid, 1, 128) &&
+             data.updatedAt is timestamp;
+    }
+
+    // Existing member may keep memberUids unchanged or remove ONLY themselves
+    function isValidMemberListUpdateByMember(oldMembers, newMembers) {
+      return newMembers == oldMembers ||
+             (
+               !(request.auth.uid in newMembers) &&
+               newMembers.size() == oldMembers.size() - 1 &&
+               newMembers.size() == newMembers.toSet().size() &&
+               newMembers.toSet() == oldMembers.toSet().difference([request.auth.uid].toSet())
+             );
+    }
+
+    // New device joining a group via a valid existing invite code
+    function isValidMemberJoin(groupId) {
+      let oldMembers = resource.data.memberUids;
+      let newMembers = request.resource.data.memberUids;
+      let invitePath = /databases/$(database)/documents/invites/$(resource.data.inviteCode);
+      return !(request.auth.uid in oldMembers) &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+             newMembers.size() == oldMembers.size() + 1 &&
+             newMembers.size() <= 20 &&
+             request.auth.uid in newMembers &&
+             newMembers.hasAll(oldMembers) &&
+             newMembers.size() == newMembers.toSet().size() &&
+             newMembers.toSet() == oldMembers.toSet().union([request.auth.uid].toSet()) &&
+             exists(invitePath) &&
+             get(invitePath).data.groupId == groupId;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Invite codes map a 6-char code to a groupId.
+    // Single-document lookup requires knowing the exact code; listing is forbidden.
+    match /invites/{inviteCode} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      // Prevent overwriting existing invite codes, and prevent outsiders from
+      // creating/recreating invites for an already-existing group they don't belong to.
+      allow create: if isAuthenticated() &&
+                    isValidInviteCode(inviteCode) &&
+                    isValidInvite(request.resource.data) &&
+                    uidUnchanged() &&
+                    isOwner(request.resource.data.createdByUid) &&
+                    !exists(/databases/$(database)/documents/invites/$(inviteCode)) &&
+                    (
+                      !existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)) ||
+                      request.auth.uid in getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.memberUids
+                    );
+
+      allow update: if false;
+
+      // Only members of the linked group may revoke/delete its invite code
+      allow delete: if isGroupMember(resource.data.groupId);
+    }
+
+    // Shared car groups; isolated per group via memberUids.
+    match /groups/{groupId} {
+      allow get: if isAuthenticated() &&
+                 request.auth.uid in resource.data.memberUids;
+      allow list: if false;
+
+      // Creator initializes the group with only themselves in memberUids
+      allow create: if isAuthenticated() &&
+                    isValidId(groupId) &&
+                    isValidGroup(request.resource.data) &&
+                    request.resource.data.memberUids.size() == 1 &&
+                    request.auth.uid in request.resource.data.memberUids;
+
+      // Case A: Existing member updates group state or removes themselves
+      // Case B: New device joins via a verified invite code (memberUids + updatedAt only)
+      allow update: if isAuthenticated() &&
+                    isValidGroup(request.resource.data) &&
+                    (
+                      (
+                        request.auth.uid in resource.data.memberUids &&
+                        areImmutableFieldsUnchanged(['inviteCode', 'createdAt']) &&
+                        isValidMemberListUpdateByMember(resource.data.memberUids, request.resource.data.memberUids)
+                      ) ||
+                      isValidMemberJoin(groupId)
+                    );
+
+      allow delete: if false;
+
+      // Bookings subcollection scoped strictly to members of the parent group
+      match /bookings/{bookingId} {
+        allow read: if isGroupMember(groupId);
+
+        allow create: if isGroupMember(groupId) &&
+                      isValidBooking(request.resource.data, bookingId) &&
+                      uidUnchanged() &&
+                      isOwner(request.resource.data.createdByUid);
+
+        allow update: if isGroupMember(groupId) &&
+                      isValidBooking(request.resource.data, bookingId) &&
+                      uidNotModified() &&
+                      areImmutableFieldsUnchanged(['id', 'createdByUid']);
+
+        allow delete: if isGroupMember(groupId);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
