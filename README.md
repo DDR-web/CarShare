@@ -52,7 +52,9 @@ Cloud Firestore
 
 ## Setup Guide: Bring Your Own Firebase (Free Spark Plan)
 
-This repository intentionally omits `app/google-services.json`. Follow these steps to connect your own free Firebase project in ~5 minutes:
+This repository intentionally omits `app/google-services.json` and does not publish a prebuilt APK: because Android compiles `google-services.json` directly into the APK at build time, building locally guarantees your app connects exclusively to **your own** free Firebase project and keeps your quota and data completely private.
+
+Follow these steps to connect your own Firebase project and build your APK in ~5 minutes:
 
 ### Prerequisites
 - Android Studio (or JDK 17 + Android SDK 36)
@@ -134,6 +136,12 @@ Vehicle models live in [VehicleCatalog.kt](app/src/main/java/com/example/data/ve
 - **Backend**: Firebase Authentication (Anonymous), Cloud Firestore (real-time listeners + offline cache), Firebase Crashlytics
 - **QR & Location**: Google Play Services Code Scanner, ZXing Core, Fused Location Provider, Android BLE Scanner
 - **Background Notifications**: `JobScheduler` + `AlarmManager` (Spark-compatible, no server required)
+
+---
+
+## AI-Assisted Development
+
+This project was designed and developed with the assistance of AI coding agents (used for code generation, refactoring, unit tests, Firestore Security Rules authoring, and documentation), with architecture choices, testing on real devices, and final review directed by the repository author.
 
 ---
 
