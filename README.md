@@ -138,9 +138,9 @@ Vehicle models live in [VehicleCatalog.kt](app/src/main/java/com/example/data/ve
 
 ---
 
-## AI-Assisted Development
+## Development Note
 
-This project was designed and developed with the assistance of AI coding agents (used for code generation, refactoring, unit tests, Firestore Security Rules authoring, and documentation), with architecture choices, testing on real devices, and final review directed by the repository author.
+This project was designed and developed with the assistance of AI coding agents (used for code generation, refactoring, testing, Firestore Security Rules authoring, and documentation), with architecture choices, real-device testing on Android, and final review directed by the repository author.
 
 ---
 
