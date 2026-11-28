@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CarGroup
+import com.example.data.FirebaseConfig
 import com.example.data.FirebaseRepository
+import com.example.data.FirebaseRuntimeManager
 import com.example.data.Prenotazione
 import com.example.data.location.LocationAction
 import com.example.data.location.LocationService
@@ -59,6 +61,14 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
     private val _onboardingError = MutableStateFlow<String?>(null)
     val onboardingError: StateFlow<String?> = _onboardingError.asStateFlow()
 
+    private val _isFirebaseConfigured = MutableStateFlow(
+        FirebaseRuntimeManager.ensureInitialized(application)
+    )
+    val isFirebaseConfigured: StateFlow<Boolean> = _isFirebaseConfigured.asStateFlow()
+
+    val isUsingRuntimeFirebase: Boolean
+        get() = !FirebaseRuntimeManager.isEmbeddedConfigAvailable(getApplication())
+
     private var latestSharedLocation: String? = null
 
     private val tickerFlow = flow {
@@ -80,14 +90,40 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         get() = realtimeSyncJob?.isActive == true
 
     init {
-        if (!settings.value.groupId.isNullOrBlank()) {
+        if (_isFirebaseConfigured.value && !settings.value.groupId.isNullOrBlank()) {
             fetchPrenotazioni()
         } else {
             _uiState.value = UiState.Success(emptyList())
         }
     }
 
+    fun setLanguage(lang: String) {
+        settingsManager.updateLanguage(lang)
+    }
+
+    fun configureFirebase(config: FirebaseConfig) {
+        val ok = FirebaseRuntimeManager.saveAndInitialize(getApplication(), config)
+        if (ok) {
+            _isFirebaseConfigured.value = true
+            _onboardingError.value = null
+            if (!settings.value.groupId.isNullOrBlank()) {
+                fetchPrenotazioni()
+                startPolling()
+            }
+        }
+    }
+
+    fun resetFirebaseConfig() {
+        stopPolling()
+        settingsManager.clearGroup()
+        FirebaseRuntimeManager.clearSavedConfig(getApplication())
+        _fuelLevel.value = null
+        _uiState.value = UiState.Success(emptyList())
+        _isFirebaseConfigured.value = FirebaseRuntimeManager.ensureInitialized(getApplication())
+    }
+
     fun startPolling() {
+        if (!_isFirebaseConfigured.value) return
         val groupId = settings.value.groupId?.takeIf { it.isNotBlank() } ?: return
         if (realtimeSyncJob?.isActive == true) return
         realtimeSyncJob = viewModelScope.launch {

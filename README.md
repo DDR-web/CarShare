@@ -68,57 +68,40 @@ Cloud Firestore
 
 ## Setup Guide: Bring Your Own Firebase (Free Spark Plan)
 
-This repository intentionally omits `app/google-services.json` and does not publish a prebuilt APK: because Android compiles `google-services.json` directly into the APK at build time, building locally guarantees your app connects exclusively to **your own** free Firebase project and keeps your quota and data completely private.
+CarShare never embeds any shared or private Firebase credentials in its public releases. You can either **download the ready-to-install Universal APK** (no Android Studio needed!) or **build from source**.
 
-Follow these steps to connect your own Firebase project and build your APK in ~5 minutes:
+### Step 1 — Create Your Own Free Firebase Project
+1. Open the [Firebase Console](https://console.firebase.google.com/) and create a new project (the default **Spark** free plan is all you need — no credit card required).
+2. Enable **Authentication → Sign-in method → Anonymous**.
+3. Create a **(default) Standard** **Firestore Database** (pick a region close to you, e.g., `europe-west8`).
+4. Paste the contents of [firestore.rules](firestore.rules) into **Firestore → Rules** and click **Publish** *(or deploy via CLI: `npx -y firebase-tools@latest deploy --only firestore,auth`)*.
+5. Add an **Android app** with package name **`com.carshare.app`** and download your **`google-services.json`**.
 
-### Prerequisites
-- Android Studio (or JDK 17 + Android SDK 36)
-- Node.js (for `npx firebase-tools`)
-- A Google account for [Firebase Console](https://console.firebase.google.com/)
+### Step 2 — Install the App
 
-### Step 1 — Create a Firebase Project
-1. Open the [Firebase Console](https://console.firebase.google.com/) and create a new project (the default **Spark** free plan is all you need — no billing account required).
-2. *(Optional)* Keep Google Analytics enabled if you want Firebase Crashlytics.
+#### Option A: Download the Universal APK (Fastest — No Coding Required)
+1. Download **`CarShare-v2.0.0-universal.apk`** from the [GitHub Releases](https://github.com/DDR-web/CarShare/releases/latest) page and install it on your Android phone.
+2. Transfer/download your own **`google-services.json`** onto your phone.
+3. Open CarShare → tap **Import `google-services.json`** (or enter Project ID, App ID, and API Key manually) → done! The app connects exclusively to **your own** private Firebase project.
 
-### Step 2 — Register the Android App & Download `google-services.json`
-1. In your Firebase project, add an **Android app** with package name:
-   ```text
-   com.carshare.app
+> **Why is this safe?** The Universal APK is compiled with `-PuniversalBuild=true` and contains **zero** embedded Firebase credentials, keys, or project IDs.
+
+#### Option B: Build from Source (Developers)
+1. Place your downloaded `google-services.json` at `app/google-services.json` *(gitignored; see [app/google-services.json.example](app/google-services.json.example))*.
+2. Build or install with Gradle (JDK 17 + Android SDK 36):
+   ```bash
+   # Run unit tests and Android Lint
+   ./gradlew testDebugUnitTest lintDebug
+
+   # Build debug APK (auto-embeds your local app/google-services.json)
+   ./gradlew assembleDebug
+
+   # Or build a clean credential-free universal APK
+   ./gradlew -PuniversalBuild=true assembleRelease
+
+   # Or install directly on a connected Android device via ADB
+   ./gradlew installDebug
    ```
-   *(If you prefer a different package name, update `applicationId` in `app/build.gradle.kts` to match.)*
-2. Download the generated `google-services.json` and place it at:
-   ```text
-   app/google-services.json
-   ```
-   *(See [app/google-services.json.example](app/google-services.json.example) for the expected location and format. This file is gitignored.)*
-
-### Step 3 — Deploy Firestore Database, Security Rules & Anonymous Auth
-From the repository root, log in with the Firebase CLI and deploy the included [firebase.json](firebase.json), [firestore.rules](firestore.rules), and [firestore.indexes.json](firestore.indexes.json):
-
-```bash
-npx -y firebase-tools@latest login
-npx -y firebase-tools@latest use <YOUR_FIREBASE_PROJECT_ID>
-npx -y firebase-tools@latest deploy --only firestore,auth
-```
-
-> **Note:** `firebase.json` defaults Firestore to `europe-west8` (Milan). Feel free to change `"location"` in `firebase.json` before deploying to pick the region closest to you (e.g., `us-central1`, `eur3`, `asia-southeast1`).
->
-> Alternatively, you can enable **Authentication → Anonymous** and create a **(default) Standard** Firestore database directly in the Firebase Console, then paste the contents of `firestore.rules` into **Firestore → Rules**.
-
-### Step 4 — Build & Install
-```bash
-# Run unit tests and Android Lint
-./gradlew testDebugUnitTest lintDebug
-
-# Build debug APK
-./gradlew assembleDebug
-
-# Or install directly on a connected Android device via ADB
-./gradlew installDebug
-```
-
-The built APK will be located at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 

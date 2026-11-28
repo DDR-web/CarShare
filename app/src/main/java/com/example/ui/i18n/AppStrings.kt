@@ -104,6 +104,16 @@ interface AppStrings {
     val leaveGroup: String
     val confirmLeaveGroup: String
 
+    // Runtime Firebase Setup (Universal BYOF APK)
+    val firebaseSetupTitle: String
+    val firebaseSetupSubtitle: String
+    val firebaseSetupSteps: String
+    val firebaseImportJsonAction: String
+    val firebaseManualToggle: String
+    val firebaseConnectAction: String
+    val firebaseInvalidConfigError: String
+    val changeFirebaseProject: String
+
     fun newBookingText(who: String, date: String, startTime: String, endTime: String): String
     fun greeting(userName: String): String
     fun greeting(user1: String, user2: String): String = greeting(user1)
@@ -219,6 +229,15 @@ object ItalianStrings : AppStrings {
     override val leaveGroup: String = "Cambia / Esci dal gruppo"
     override val confirmLeaveGroup: String = "Vuoi scollegare questo telefono dal gruppo auto attuale?"
 
+    override val firebaseSetupTitle: String = "Collega il tuo Firebase"
+    override val firebaseSetupSubtitle: String = "CarShare usa il tuo progetto Firebase gratuito (piano Spark) così i tuoi dati restano solo tuoi."
+    override val firebaseSetupSteps: String = "1. Crea un progetto gratuito su console.firebase.google.com\n2. Attiva Anonymous Auth e Firestore Database (e carica firestore.rules)\n3. Registra l'app Android com.carshare.app e scarica google-services.json sul telefono"
+    override val firebaseImportJsonAction: String = "Importa google-services.json"
+    override val firebaseManualToggle: String = "Oppure inserisci i dati manualmente"
+    override val firebaseConnectAction: String = "Collega Firebase"
+    override val firebaseInvalidConfigError: String = "File o dati Firebase non validi. Assicurati di usare il tuo google-services.json reale."
+    override val changeFirebaseProject: String = "Cambia progetto Firebase"
+
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who ha prenotato l'auto per il $date dalle $startTime alle $endTime"
 
@@ -328,6 +347,15 @@ object EnglishStrings : AppStrings {
     override val homeGarageNotSet: String = "Home location not set yet"
     override val leaveGroup: String = "Switch / Leave group"
     override val confirmLeaveGroup: String = "Disconnect this phone from the current car group?"
+
+    override val firebaseSetupTitle: String = "Connect your Firebase"
+    override val firebaseSetupSubtitle: String = "CarShare runs on your own free Firebase Spark project so your data stays completely private."
+    override val firebaseSetupSteps: String = "1. Create a free project at console.firebase.google.com\n2. Enable Anonymous Auth & Firestore Database (and deploy firestore.rules)\n3. Add Android app com.carshare.app and download google-services.json to your phone"
+    override val firebaseImportJsonAction: String = "Import google-services.json"
+    override val firebaseManualToggle: String = "Or enter credentials manually"
+    override val firebaseConnectAction: String = "Connect Firebase"
+    override val firebaseInvalidConfigError: String = "Invalid Firebase file or fields. Make sure you select your real google-services.json."
+    override val changeFirebaseProject: String = "Switch Firebase project"
 
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who booked the car on $date from $startTime to $endTime"

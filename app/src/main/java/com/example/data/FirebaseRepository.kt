@@ -16,9 +16,11 @@ import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
 class FirebaseRepository(
-    private val auth: FirebaseAuth = Firebase.auth,
-    private val db: FirebaseFirestore = Firebase.firestore
+    private val authProvider: () -> FirebaseAuth = { Firebase.auth },
+    private val dbProvider: () -> FirebaseFirestore = { Firebase.firestore }
 ) {
+    private val auth: FirebaseAuth get() = authProvider()
+    private val db: FirebaseFirestore get() = dbProvider()
     suspend fun ensureSignedIn(): String {
         auth.currentUser?.uid?.let { return it }
         val result = auth.signInAnonymously().await()

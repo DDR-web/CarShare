@@ -4,6 +4,7 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import android.content.Context
 import com.example.data.FirebaseRepository
+import com.example.data.FirebaseRuntimeManager
 import com.example.data.settings.SettingsManager
 import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,7 @@ class BookingCheckJobService : JobService() {
         }
 
         suspend fun checkBookings(context: Context) {
+            if (!FirebaseRuntimeManager.ensureInitialized(context)) return
             val settings = SettingsManager(context).settings.value
             val groupId = settings.groupId?.takeIf { it.isNotBlank() } ?: return
             val store = BookingNotificationStore(context)

@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import com.example.data.FirebaseRuntimeManager
 import com.example.notifications.BookingScheduler
 import com.example.ui.CarShareViewModel
 import com.example.ui.HomeScreen
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseRuntimeManager.ensureInitialized(applicationContext)
         enableEdgeToEdge()
         requestNotificationPermission()
         requestBatteryOptimizationExemptionIfNeeded()

@@ -1,8 +1,12 @@
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
-  alias(libs.plugins.google.services)
-  alias(libs.plugins.firebase.crashlytics)
+}
+
+val useEmbeddedFirebase = file("google-services.json").exists() && !project.hasProperty("universalBuild")
+if (useEmbeddedFirebase) {
+  apply(plugin = "com.google.gms.google-services")
+  apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -13,12 +17,18 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 2
-    versionName = "2.0"
+    versionName = "2.0.0"
+
+    if (!useEmbeddedFirebase) {
+      // Allow Crashlytics SDK to initialize cleanly when Firebase is configured at runtime
+      resValue("string", "com.google.firebase.crashlytics.mapping_file_id", "00000000000000000000000000000000")
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = false
+      signingConfig = signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -29,6 +39,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
 
   packaging {

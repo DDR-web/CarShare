@@ -84,6 +84,7 @@ fun SettingsDialog(
     onShowQrInviteClick: () -> Unit,
     onSetHomeGarageClick: () -> Unit,
     onLeaveGroupClick: () -> Unit,
+    onChangeFirebaseClick: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalThemeTokens.current
@@ -727,6 +728,29 @@ fun SettingsDialog(
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.statusRed
                             )
+                        }
+
+                        if (onChangeFirebaseClick != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, tokens.textSecondary.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        VibrationHelper.click(context)
+                                        onChangeFirebaseClick()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = activeStrings.changeFirebaseProject,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.textSecondary
+                                )
+                            }
                         }
                     }
 

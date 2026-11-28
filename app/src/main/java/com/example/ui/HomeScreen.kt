@@ -77,6 +77,7 @@ fun HomeScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isOnboardingBusy by viewModel.isOnboardingBusy.collectAsState()
     val onboardingError by viewModel.onboardingError.collectAsState()
+    val isFirebaseConfigured by viewModel.isFirebaseConfigured.collectAsState()
     val context = LocalContext.current
 
     LifecycleStartEffect(viewModel) {
@@ -88,6 +89,19 @@ fun HomeScreen(
 
     val strings = AppStrings.forLanguage(settings.language)
     val vehicle = VehicleCatalog.findCarById(settings.carModelId) ?: VehicleCatalog.SKODA_FABIA
+
+    if (!isFirebaseConfigured) {
+        CarShareTheme(appTheme = settings.theme) {
+            FirebaseSetupScreen(
+                strings = strings,
+                currentLanguage = settings.language,
+                onLanguageChange = { viewModel.setLanguage(it) },
+                onConfigReady = { viewModel.configureFirebase(it) },
+                modifier = modifier
+            )
+        }
+        return
+    }
 
     if (settings.groupId.isNullOrBlank()) {
         CarShareTheme(appTheme = settings.theme) {
@@ -243,6 +257,12 @@ fun HomeScreen(
                         showSettingsDialog = false
                         viewModel.leaveGroup()
                     },
+                    onChangeFirebaseClick = if (viewModel.isUsingRuntimeFirebase) {
+                        {
+                            showSettingsDialog = false
+                            viewModel.resetFirebaseConfig()
+                        }
+                    } else null,
                     onDismiss = { showSettingsDialog = false }
                 )
             }
