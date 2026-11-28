@@ -1,6 +1,22 @@
+<div align="center">
+
+<img src="docs/logo.png" width="128" height="128" alt="CarShare Logo" />
+
 # CarShare
 
-**CarShare** is an open-source Android app (Kotlin + Jetpack Compose + Material 3) for sharing a car among family members, siblings, roommates, or friends — with real-time bookings, interactive fuel/battery gauge, smart GPS / Bluetooth Smart Tag location tracking, background booking notifications, 4 custom themes, and instant QR-code group pairing.
+**Real-time shared car Android app built with Kotlin, Jetpack Compose & Firebase Spark**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](LICENSE)
+[![Language: Kotlin](https://img.shields.io/badge/language-Kotlin-7F52FF?style=flat-square)](https://kotlinlang.org/)
+[![UI: Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=flat-square)](https://developer.android.com/compose)
+[![Backend: Firebase Spark](https://img.shields.io/badge/backend-Firebase%20Spark-FFCA28?style=flat-square&logoColor=black)](https://firebase.google.com/)
+[![Platform: Android 8.0+](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?style=flat-square)](https://www.android.com/)
+
+</div>
+
+---
+
+**CarShare** is an open-source Android app for sharing a car among family members, siblings, roommates, or friends — with real-time bookings, interactive fuel/battery gauge, smart GPS / Bluetooth Smart Tag location tracking, background booking notifications, 4 custom themes, and instant QR-code group pairing.
 
 It runs **100% on Firebase Spark (free tier, no credit card required)** using a **Bring Your Own Firebase (BYOF)** setup, and supports **multiple completely isolated car groups** on a single Firebase project.
 
