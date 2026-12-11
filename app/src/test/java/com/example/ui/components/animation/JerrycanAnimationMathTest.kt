@@ -1,5 +1,7 @@
 package com.example.ui.components.animation
 
+import androidx.compose.ui.graphics.Color
+import com.example.ui.AppTheme
 import com.example.ui.dialogs.AnimationDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -76,5 +78,49 @@ class JerrycanAnimationMathTest {
             rollingLoop = 0.4f
         )
         assertTrue("Steady preview counter should visibly roll", steady > 3f && steady < 5f)
+    }
+
+    @Test
+    fun liquidPaletteAdaptsToEachAppTheme() {
+        val standardFull = FuelAnimationMath.liquidPaletteFor(85f, AppTheme.STANDARD)
+        val princessFull = FuelAnimationMath.liquidPaletteFor(85f, AppTheme.PRINCESS)
+        val yellowOledFull = FuelAnimationMath.liquidPaletteFor(85f, AppTheme.YELLOW_OLED)
+        val darkBlueFull = FuelAnimationMath.liquidPaletteFor(85f, AppTheme.DARK_BLUE)
+
+        assertEquals(FuelAnimationMath.FullStart, standardFull.startColor)
+        assertEquals(Color(0xFFE91E63), princessFull.startColor)
+        assertEquals(Color(0xFFFFDE03), yellowOledFull.endColor)
+        assertEquals(Color(0xFF38BDF8), darkBlueFull.endColor)
+
+        val uniqueStartColors = setOf(
+            standardFull.startColor,
+            princessFull.startColor,
+            yellowOledFull.startColor,
+            darkBlueFull.startColor
+        )
+        assertEquals("Each AppTheme should have its own distinct fuel color palette", 4, uniqueStartColors.size)
+    }
+
+    @Test
+    fun sceneThemeColorsMatchActiveAppTheme() {
+        val standard = resolveSceneThemeColors(AppTheme.STANDARD)
+        val princess = resolveSceneThemeColors(AppTheme.PRINCESS)
+        val yellowOled = resolveSceneThemeColors(AppTheme.YELLOW_OLED)
+        val darkBlue = resolveSceneThemeColors(AppTheme.DARK_BLUE)
+
+        assertEquals(false, standard.isDark)
+        assertEquals(false, princess.isDark)
+        assertEquals(true, yellowOled.isDark)
+        assertEquals(true, darkBlue.isDark)
+
+        assertEquals(Color(0xFF28C6B0), standard.carBodyMid)
+        assertEquals(Color(0xFFEC407A), princess.carBodyMid)
+        assertEquals(Color(0xFFFFDE03), yellowOled.carBodyMid)
+        assertEquals(Color(0xFF38BDF8), darkBlue.carBodyMid)
+
+        assertEquals(Color(0xFF1EB4A3), standard.nozzleMid)
+        assertEquals(Color(0xFFE91E63), princess.nozzleMid)
+        assertEquals(Color(0xFFFFDE03), yellowOled.nozzleMid)
+        assertEquals(Color(0xFF38BDF8), darkBlue.nozzleMid)
     }
 }

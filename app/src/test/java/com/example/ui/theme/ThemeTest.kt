@@ -48,4 +48,11 @@ class ThemeTest {
         assertTrue(tokens.headerGradient.size >= 3)
         assertEquals(tokens.screenBackground, tokens.headerGradient.last())
     }
+
+    @Test
+    fun testTokensExposeMatchingAppTheme() {
+        AppTheme.entries.forEach { theme ->
+            assertEquals(theme, ThemeTokens.forTheme(theme).appTheme)
+        }
+    }
 }

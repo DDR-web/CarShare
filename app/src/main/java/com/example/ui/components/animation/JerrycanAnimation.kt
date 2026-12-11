@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.AppTheme
 import com.example.ui.dialogs.AnimationDirection
 import com.example.ui.theme.CarShareTheme
+import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.util.VibrationHelper
 import kotlin.math.PI
 import kotlin.math.cos
@@ -110,20 +110,70 @@ data class FuelLiquidPalette(
 )
 
 /**
+ * Anchor colors for the three fuel liquid bands of an [AppTheme].
+ */
+data class FuelThemeAnchors(
+    val fullStart: Color,
+    val fullEnd: Color,
+    val midStart: Color,
+    val midEnd: Color,
+    val reserveStart: Color,
+    val reserveEnd: Color,
+    val wallShadowBase: Color
+)
+
+/**
  * Pure math and color interpolation helpers for [JerrycanAnimation].
  */
 object FuelAnimationMath {
-    // 60% - 100%: Vibrant Emerald-to-Cyan
+    // Standard theme default anchors (60%-100%: Emerald-to-Cyan, 25%-59%: Amber-to-Emerald, 0%-24%: Coral-to-Orange)
     val FullStart = Color(0xFF00B488)
     val FullEnd = Color(0xFF00C9B7)
 
-    // 25% - 59%: Warm Amber/Yellow-Green
     val MidStart = Color(0xFFD6A110)
     val MidEnd = Color(0xFF00B488)
 
-    // 0% - 24% (Reserve): Coral Red/Orange
     val ReserveStart = Color(0xFFFF4D4D)
     val ReserveEnd = Color(0xFFFF823A)
+
+    fun liquidAnchorsFor(appTheme: AppTheme = AppTheme.STANDARD): FuelThemeAnchors = when (appTheme) {
+        AppTheme.STANDARD -> FuelThemeAnchors(
+            fullStart = FullStart,
+            fullEnd = FullEnd,
+            midStart = MidStart,
+            midEnd = MidEnd,
+            reserveStart = ReserveStart,
+            reserveEnd = ReserveEnd,
+            wallShadowBase = Color(0xFF0F2933)
+        )
+        AppTheme.PRINCESS -> FuelThemeAnchors(
+            fullStart = Color(0xFFE91E63),
+            fullEnd = Color(0xFFFF70A6),
+            midStart = Color(0xFFB86BFF),
+            midEnd = Color(0xFFF06292),
+            reserveStart = Color(0xFFD81B48),
+            reserveEnd = Color(0xFFFF6B6B),
+            wallShadowBase = Color(0xFF4A1028)
+        )
+        AppTheme.YELLOW_OLED -> FuelThemeAnchors(
+            fullStart = Color(0xFFEAB308),
+            fullEnd = Color(0xFFFFDE03),
+            midStart = Color(0xFFFF7A00),
+            midEnd = Color(0xFFFACC15),
+            reserveStart = Color(0xFFFF1744),
+            reserveEnd = Color(0xFFFF6D00),
+            wallShadowBase = Color(0xFF3D2E00)
+        )
+        AppTheme.DARK_BLUE -> FuelThemeAnchors(
+            fullStart = Color(0xFF0284C7),
+            fullEnd = Color(0xFF38BDF8),
+            midStart = Color(0xFF6366F1),
+            midEnd = Color(0xFF38BDF8),
+            reserveStart = Color(0xFFF43F5E),
+            reserveEnd = Color(0xFFFB923C),
+            wallShadowBase = Color(0xFF08243E)
+        )
+    }
 
     fun clampPercentage(percentage: Float): Float =
         if (percentage.isNaN()) 0f else percentage.coerceIn(0f, 100f)
@@ -133,26 +183,30 @@ object FuelAnimationMath {
 
     /**
      * Smoothly interpolates the fuel gradient across reserve (0-24%), mid (25-59%),
-     * and full (60-100%) ranges while preserving exact band anchor colors.
+     * and full (60-100%) ranges adapted to the active [appTheme].
      */
-    fun liquidPaletteFor(percentage: Float): FuelLiquidPalette {
+    fun liquidPaletteFor(
+        percentage: Float,
+        appTheme: AppTheme = AppTheme.STANDARD
+    ): FuelLiquidPalette {
+        val anchors = liquidAnchorsFor(appTheme)
         val p = clampPercentage(percentage)
         val (start, end) = when {
-            p <= 21f -> ReserveStart to ReserveEnd
+            p <= 21f -> anchors.reserveStart to anchors.reserveEnd
             p < 27f -> {
                 val t = (p - 21f) / 6f
-                lerp(ReserveStart, MidStart, t) to lerp(ReserveEnd, MidEnd, t)
+                lerp(anchors.reserveStart, anchors.midStart, t) to lerp(anchors.reserveEnd, anchors.midEnd, t)
             }
-            p <= 56f -> MidStart to MidEnd
+            p <= 56f -> anchors.midStart to anchors.midEnd
             p < 62f -> {
                 val t = (p - 56f) / 6f
-                lerp(MidStart, FullStart, t) to lerp(MidEnd, FullEnd, t)
+                lerp(anchors.midStart, anchors.fullStart, t) to lerp(anchors.midEnd, anchors.fullEnd, t)
             }
-            else -> FullStart to FullEnd
+            else -> anchors.fullStart to anchors.fullEnd
         }
 
         val surfaceHighlight = lerp(end, Color.White, 0.42f)
-        val sideWallTint = lerp(start, Color(0xFF0F2933), 0.22f)
+        val sideWallTint = lerp(start, anchors.wallShadowBase, 0.22f)
         return FuelLiquidPalette(
             startColor = start,
             endColor = end,
@@ -176,7 +230,7 @@ object FuelAnimationMath {
     }
 }
 
-private data class SceneThemeColors(
+internal data class SceneThemeColors(
     val isDark: Boolean,
     val glassOutline: Color,
     val glassShellTop: Color,
@@ -185,6 +239,8 @@ private data class SceneThemeColors(
     val glassHighlight: Color,
     val glassEmbossStroke: Color,
     val glassEmbossHighlight: Color,
+    val glassInnerDepth: Color,
+    val glassEmbossFill: Color,
     val groundShadow: Color,
     val whitePaint: Color,
     val whitePaintShadow: Color,
@@ -195,33 +251,33 @@ private data class SceneThemeColors(
     val glassWindowBottom: Color,
     val smokeFill: Color,
     val smokeRim: Color,
-    val roadStreak: Color
+    val roadStreak: Color,
+    val spoutThroat: Color,
+    val carBodyLight: Color,
+    val carBodyMid: Color,
+    val carBodyDark: Color,
+    val carChinTop: Color,
+    val carChinBottom: Color,
+    val carRockerShadow: Color,
+    val carMirror: Color,
+    val pumpWaveTop: Color,
+    val pumpWaveBottom: Color,
+    val miniNozzle: Color,
+    val consoleButton: Color,
+    val nozzleLight: Color,
+    val nozzleMid: Color,
+    val nozzleDark: Color,
+    val nozzleHighlight: Color,
+    val arcStart: Color,
+    val arcEnd: Color,
+    val arcBead: Color,
+    val sparkleLight: Color,
+    val sparkleMid: Color,
+    val dropletAccent: Color
 )
 
-private fun resolveSceneThemeColors(isDark: Boolean): SceneThemeColors = if (isDark) {
-    SceneThemeColors(
-        isDark = true,
-        glassOutline = Color(0xFF8FA8BE),
-        glassShellTop = Color(0xFFBBD3E8).copy(alpha = 0.22f),
-        glassShellBottom = Color(0xFF6B8AA6).copy(alpha = 0.28f),
-        glassSideTint = Color(0xFF8CA8C2).copy(alpha = 0.24f),
-        glassHighlight = Color.White.copy(alpha = 0.42f),
-        glassEmbossStroke = Color(0xFF283A4B).copy(alpha = 0.65f),
-        glassEmbossHighlight = Color(0xFFE3F1FC).copy(alpha = 0.44f),
-        groundShadow = Color.Black.copy(alpha = 0.46f),
-        whitePaint = Color(0xFFE4ECF4),
-        whitePaintShadow = Color(0xFFB6C6D6),
-        structureOutline = Color(0xFF7B93A9),
-        darkSlate = Color(0xFF2B3946),
-        midSlate = Color(0xFF475B6D),
-        glassWindowTop = Color(0xFF64829A),
-        glassWindowBottom = Color(0xFF394F63),
-        smokeFill = Color(0xFFC9D8E6),
-        smokeRim = Color(0xFF8FA5B8),
-        roadStreak = Color(0xFF8CA5BA).copy(alpha = 0.36f)
-    )
-} else {
-    SceneThemeColors(
+internal fun resolveSceneThemeColors(appTheme: AppTheme): SceneThemeColors = when (appTheme) {
+    AppTheme.STANDARD -> SceneThemeColors(
         isDark = false,
         glassOutline = Color(0xFF4F6478),
         glassShellTop = Color(0xFFF3F8FC).copy(alpha = 0.72f),
@@ -230,6 +286,8 @@ private fun resolveSceneThemeColors(isDark: Boolean): SceneThemeColors = if (isD
         glassHighlight = Color.White.copy(alpha = 0.78f),
         glassEmbossStroke = Color(0xFF536B80).copy(alpha = 0.78f),
         glassEmbossHighlight = Color.White.copy(alpha = 0.72f),
+        glassInnerDepth = Color(0xFFAEC5D8).copy(alpha = 0.14f),
+        glassEmbossFill = Color(0xFF7FA0BA).copy(alpha = 0.16f),
         groundShadow = Color(0xFF1F3042).copy(alpha = 0.13f),
         whitePaint = Color(0xFFF6F9FC),
         whitePaintShadow = Color(0xFFCFDCE7),
@@ -240,7 +298,164 @@ private fun resolveSceneThemeColors(isDark: Boolean): SceneThemeColors = if (isD
         glassWindowBottom = Color(0xFF3F566A),
         smokeFill = Color(0xFFE6EEF4),
         smokeRim = Color(0xFF9EB3C5),
-        roadStreak = Color(0xFF95AABA).copy(alpha = 0.45f)
+        roadStreak = Color(0xFF95AABA).copy(alpha = 0.45f),
+        spoutThroat = Color(0xFF1F4D57),
+        carBodyLight = Color(0xFF7AF2D8),
+        carBodyMid = Color(0xFF28C6B0),
+        carBodyDark = Color(0xFF15948A),
+        carChinTop = Color(0xFF5AE8CC),
+        carChinBottom = Color(0xFF1AA698),
+        carRockerShadow = Color(0xFF0E6E68),
+        carMirror = Color(0xFF45DFC2),
+        pumpWaveTop = Color(0xFF34C9B8),
+        pumpWaveBottom = Color(0xFF179287),
+        miniNozzle = Color(0xFF20B2A4),
+        consoleButton = Color(0xFF28C9B7),
+        nozzleLight = Color(0xFF4BE2C8),
+        nozzleMid = Color(0xFF1EB4A3),
+        nozzleDark = Color(0xFF137F77),
+        nozzleHighlight = Color(0xFFA7F7E8),
+        arcStart = Color(0xFF28B8A6),
+        arcEnd = Color(0xFF4AD9C7),
+        arcBead = Color(0xFF00C9B7),
+        sparkleLight = Color(0xFF4AD3C1),
+        sparkleMid = Color(0xFF28B8A6),
+        dropletAccent = Color(0xFF39D4C2)
+    )
+    AppTheme.PRINCESS -> SceneThemeColors(
+        isDark = false,
+        glassOutline = Color(0xFF735362),
+        glassShellTop = Color(0xFFFFF7FA).copy(alpha = 0.78f),
+        glassShellBottom = Color(0xFFEBC8D7).copy(alpha = 0.62f),
+        glassSideTint = Color(0xFFF4D7E4).copy(alpha = 0.68f),
+        glassHighlight = Color.White.copy(alpha = 0.82f),
+        glassEmbossStroke = Color(0xFF7D5B6B).copy(alpha = 0.72f),
+        glassEmbossHighlight = Color.White.copy(alpha = 0.76f),
+        glassInnerDepth = Color(0xFFD9B2C3).copy(alpha = 0.16f),
+        glassEmbossFill = Color(0xFFB08598).copy(alpha = 0.14f),
+        groundShadow = Color(0xFF4A1D33).copy(alpha = 0.13f),
+        whitePaint = Color(0xFFFFFBFD),
+        whitePaintShadow = Color(0xFFEAD8E0),
+        structureOutline = Color(0xFF5C3D4C),
+        darkSlate = Color(0xFF462E3A),
+        midSlate = Color(0xFF6D4E5D),
+        glassWindowTop = Color(0xFF8F6A7B),
+        glassWindowBottom = Color(0xFF5B3E4C),
+        smokeFill = Color(0xFFF7E8EF),
+        smokeRim = Color(0xFFC9A4B5),
+        roadStreak = Color(0xFFC49CAE).copy(alpha = 0.45f),
+        spoutThroat = Color(0xFF5E1D38),
+        carBodyLight = Color(0xFFFFA6C9),
+        carBodyMid = Color(0xFFEC407A),
+        carBodyDark = Color(0xFFAD1457),
+        carChinTop = Color(0xFFFF80AB),
+        carChinBottom = Color(0xFFD81B60),
+        carRockerShadow = Color(0xFF7B1142),
+        carMirror = Color(0xFFFF70A6),
+        pumpWaveTop = Color(0xFFF06292),
+        pumpWaveBottom = Color(0xFFC2185B),
+        miniNozzle = Color(0xFFD81B60),
+        consoleButton = Color(0xFFEC407A),
+        nozzleLight = Color(0xFFFF85B3),
+        nozzleMid = Color(0xFFE91E63),
+        nozzleDark = Color(0xFFA8124B),
+        nozzleHighlight = Color(0xFFFFD6E6),
+        arcStart = Color(0xFFE91E63),
+        arcEnd = Color(0xFFFF80AB),
+        arcBead = Color(0xFFF06292),
+        sparkleLight = Color(0xFFF06292),
+        sparkleMid = Color(0xFFE91E63),
+        dropletAccent = Color(0xFFFF6FA5)
+    )
+    AppTheme.YELLOW_OLED -> SceneThemeColors(
+        isDark = true,
+        glassOutline = Color(0xFFB4B4B4),
+        glassShellTop = Color(0xFFE8E8E8).copy(alpha = 0.22f),
+        glassShellBottom = Color(0xFF7A7A7A).copy(alpha = 0.26f),
+        glassSideTint = Color(0xFFA0A0A0).copy(alpha = 0.22f),
+        glassHighlight = Color.White.copy(alpha = 0.44f),
+        glassEmbossStroke = Color(0xFF363636).copy(alpha = 0.70f),
+        glassEmbossHighlight = Color(0xFFF2F2F2).copy(alpha = 0.42f),
+        glassInnerDepth = Color(0xFF0D0D0D).copy(alpha = 0.30f),
+        glassEmbossFill = Color(0xFFDCDCDC).copy(alpha = 0.10f),
+        groundShadow = Color.Black.copy(alpha = 0.56f),
+        whitePaint = Color(0xFFEDEDED),
+        whitePaintShadow = Color(0xFFBDBDBD),
+        structureOutline = Color(0xFF9A9A9A),
+        darkSlate = Color(0xFF242424),
+        midSlate = Color(0xFF404040),
+        glassWindowTop = Color(0xFF666666),
+        glassWindowBottom = Color(0xFF333333),
+        smokeFill = Color(0xFFC8C8C8),
+        smokeRim = Color(0xFF8C8C8C),
+        roadStreak = Color(0xFF9A9A9A).copy(alpha = 0.36f),
+        spoutThroat = Color(0xFF42360A),
+        carBodyLight = Color(0xFFFFF275),
+        carBodyMid = Color(0xFFFFDE03),
+        carBodyDark = Color(0xFFC79500),
+        carChinTop = Color(0xFFFFE94D),
+        carChinBottom = Color(0xFFD4A100),
+        carRockerShadow = Color(0xFF7A5900),
+        carMirror = Color(0xFFFFE63B),
+        pumpWaveTop = Color(0xFFFFE135),
+        pumpWaveBottom = Color(0xFFC49200),
+        miniNozzle = Color(0xFFE6BE00),
+        consoleButton = Color(0xFFFFDE03),
+        nozzleLight = Color(0xFFFFF176),
+        nozzleMid = Color(0xFFFFDE03),
+        nozzleDark = Color(0xFFB88600),
+        nozzleHighlight = Color(0xFFFFFBD1),
+        arcStart = Color(0xFFF5C400),
+        arcEnd = Color(0xFFFFF066),
+        arcBead = Color(0xFFFFDE03),
+        sparkleLight = Color(0xFFFFF066),
+        sparkleMid = Color(0xFFFFDE03),
+        dropletAccent = Color(0xFFFFE63B)
+    )
+    AppTheme.DARK_BLUE -> SceneThemeColors(
+        isDark = true,
+        glassOutline = Color(0xFF8FA8BE),
+        glassShellTop = Color(0xFFBBD3E8).copy(alpha = 0.22f),
+        glassShellBottom = Color(0xFF6B8AA6).copy(alpha = 0.28f),
+        glassSideTint = Color(0xFF8CA8C2).copy(alpha = 0.24f),
+        glassHighlight = Color.White.copy(alpha = 0.42f),
+        glassEmbossStroke = Color(0xFF283A4B).copy(alpha = 0.65f),
+        glassEmbossHighlight = Color(0xFFE3F1FC).copy(alpha = 0.44f),
+        glassInnerDepth = Color(0xFF0E1B26).copy(alpha = 0.25f),
+        glassEmbossFill = Color(0xFFCCE3F5).copy(alpha = 0.10f),
+        groundShadow = Color.Black.copy(alpha = 0.46f),
+        whitePaint = Color(0xFFE4ECF4),
+        whitePaintShadow = Color(0xFFB6C6D6),
+        structureOutline = Color(0xFF7B93A9),
+        darkSlate = Color(0xFF2B3946),
+        midSlate = Color(0xFF475B6D),
+        glassWindowTop = Color(0xFF64829A),
+        glassWindowBottom = Color(0xFF394F63),
+        smokeFill = Color(0xFFC9D8E6),
+        smokeRim = Color(0xFF8FA5B8),
+        roadStreak = Color(0xFF8CA5BA).copy(alpha = 0.36f),
+        spoutThroat = Color(0xFF123652),
+        carBodyLight = Color(0xFF7DD3FC),
+        carBodyMid = Color(0xFF38BDF8),
+        carBodyDark = Color(0xFF0284C7),
+        carChinTop = Color(0xFF60C5FA),
+        carChinBottom = Color(0xFF0369A1),
+        carRockerShadow = Color(0xFF0C4A6E),
+        carMirror = Color(0xFF56CCF2),
+        pumpWaveTop = Color(0xFF38BDF8),
+        pumpWaveBottom = Color(0xFF0284C7),
+        miniNozzle = Color(0xFF0EA5E9),
+        consoleButton = Color(0xFF38BDF8),
+        nozzleLight = Color(0xFF7DD3FC),
+        nozzleMid = Color(0xFF38BDF8),
+        nozzleDark = Color(0xFF0284C7),
+        nozzleHighlight = Color(0xFFBAE6FD),
+        arcStart = Color(0xFF0EA5E9),
+        arcEnd = Color(0xFF7DD3FC),
+        arcBead = Color(0xFF38BDF8),
+        sparkleLight = Color(0xFF7DD3FC),
+        sparkleMid = Color(0xFF38BDF8),
+        dropletAccent = Color(0xFF56CCF2)
     )
 }
 
@@ -270,9 +485,11 @@ fun JerrycanAnimation(
     showPercentageLabel: Boolean = true,
     animationDurationMillis: Int = 1600
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val isDark = colorScheme.surface.luminance() < 0.5f
-    val sceneColors = remember(isDark) { resolveSceneThemeColors(isDark) }
+    val tokens = LocalThemeTokens.current
+    val appTheme = tokens.appTheme
+    val isDark = tokens.isDark
+    val sceneColors = remember(appTheme) { resolveSceneThemeColors(appTheme) }
+    val themeAnchors = remember(appTheme) { FuelAnimationMath.liquidAnchorsFor(appTheme) }
     val context = LocalContext.current
     val textMeasurer = rememberTextMeasurer(cacheSize = 16)
 
@@ -322,7 +539,7 @@ fun JerrycanAnimation(
 
     val displayLevel = animatedPercentage.roundToInt().coerceIn(0, 100)
     val fillFraction = FuelAnimationMath.normalizeFillFraction(animatedPercentage)
-    val palette = FuelAnimationMath.liquidPaletteFor(animatedPercentage)
+    val palette = FuelAnimationMath.liquidPaletteFor(animatedPercentage, appTheme)
 
     // Haptic tick feedback during level changes
     var lastHapticBucket by remember(clampedStart) { mutableIntStateOf(clampedStart.roundToInt() / 12) }
@@ -430,6 +647,7 @@ fun JerrycanAnimation(
                                 canOriginX = canOriginX,
                                 canOriginY = canOriginY,
                                 flowPhase = fastFlowPhase,
+                                theme = sceneColors,
                                 alpha = drainingAlpha
                             )
                             drawExhaustSmokePuffs(
@@ -520,14 +738,18 @@ fun JerrycanAnimation(
                     style = TextStyle(
                         fontSize = 28.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.onSurface,
+                        color = tokens.textPrimary,
                         fontFeatureSettings = "tnum"
                     )
                 )
                 if (delta != 0) {
                     Spacer(modifier = Modifier.width(10.dp))
                     val isPositive = delta > 0
-                    val badgeColor = if (isPositive) FuelAnimationMath.FullStart else FuelAnimationMath.ReserveStart
+                    val badgeColor = if (isPositive) {
+                        if (isDark) themeAnchors.fullEnd else themeAnchors.fullStart
+                    } else {
+                        themeAnchors.reserveStart
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -689,11 +911,7 @@ private fun DrawScope.drawGlassJerrycan(
         // Subtle interior frosted chamber depth
         drawPath(
             path = liquidChamber,
-            color = if (theme.isDark) {
-                Color(0xFF0E1B26).copy(alpha = 0.25f)
-            } else {
-                Color(0xFFAEC5D8).copy(alpha = 0.14f)
-            }
+            color = theme.glassInnerDepth
         )
 
         // 5. Clipped dynamic 3D fuel liquid, pouring stream, splashes, and bubbles
@@ -1192,11 +1410,7 @@ private fun DrawScope.drawEmbossedXPattern(theme: SceneThemeColors) {
     // Subtle frosted recess fill
     drawPath(
         path = embossUnion,
-        color = if (theme.isDark) {
-            Color(0xFFCCE3F5).copy(alpha = 0.10f)
-        } else {
-            Color(0xFF7FA0BA).copy(alpha = 0.16f)
-        }
+        color = theme.glassEmbossFill
     )
 
     // Embossed top-left highlight offset
@@ -1327,7 +1541,7 @@ private fun DrawScope.drawJerrycanSpoutAndCap(
                 style = Stroke(width = 1.9f)
             )
             drawOval(
-                color = Color(0xFF1F4D57).copy(alpha = 0.72f * refuelingAlpha + 0.2f),
+                color = theme.spoutThroat.copy(alpha = 0.72f * refuelingAlpha + 0.2f),
                 topLeft = Offset(pivot.x - 9.5f, pivot.y - 10.2f),
                 size = Size(19f, 6.8f)
             )
@@ -1423,6 +1637,7 @@ private fun DrawScope.drawDrainingEnergyArc(
     canOriginX: Float,
     canOriginY: Float,
     flowPhase: Float,
+    theme: SceneThemeColors,
     alpha: Float
 ) {
     val startPoint = Offset(canOriginX + 6f, canOriginY + 34f)
@@ -1439,10 +1654,10 @@ private fun DrawScope.drawDrainingEnergyArc(
         path = arcPath,
         brush = Brush.horizontalGradient(
             colors = listOf(
-                Color(0xFF28B8A6).copy(alpha = 0.08f * alpha),
-                Color(0xFF28B8A6).copy(alpha = 0.85f * alpha),
-                Color(0xFF4AD9C7).copy(alpha = 0.72f * alpha),
-                Color(0xFF4AD9C7).copy(alpha = 0.08f * alpha)
+                theme.arcStart.copy(alpha = 0.08f * alpha),
+                theme.arcStart.copy(alpha = 0.85f * alpha),
+                theme.arcEnd.copy(alpha = 0.72f * alpha),
+                theme.arcEnd.copy(alpha = 0.08f * alpha)
             ),
             startX = endPoint.x - 4f,
             endX = startPoint.x + 4f
@@ -1469,12 +1684,12 @@ private fun DrawScope.drawDrainingEnergyArc(
     val beadAlpha = sin(t * PI.toFloat()).coerceIn(0f, 1f) * alpha
 
     drawCircle(
-        color = Color(0xFF00C9B7).copy(alpha = 0.35f * beadAlpha),
+        color = theme.arcBead.copy(alpha = 0.35f * beadAlpha),
         radius = 5.5f,
         center = Offset(bx, by)
     )
     drawCircle(
-        color = Color(0xFF00C9B7).copy(alpha = 0.92f * beadAlpha),
+        color = theme.arcBead.copy(alpha = 0.92f * beadAlpha),
         radius = 2.4f,
         center = Offset(bx, by)
     )
@@ -1624,14 +1839,14 @@ private fun DrawScope.drawStylizedHatchbackCar(
             close()
         }
 
-        // Vibrant mint-to-emerald-teal lower body fill (matching empty.jpg)
+        // Themed lower body fill
         drawPath(
             path = carBodyPath,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF7AF2D8).copy(alpha = alpha),
-                    Color(0xFF28C6B0).copy(alpha = alpha),
-                    Color(0xFF15948A).copy(alpha = alpha)
+                    theme.carBodyLight.copy(alpha = alpha),
+                    theme.carBodyMid.copy(alpha = alpha),
+                    theme.carBodyDark.copy(alpha = alpha)
                 ),
                 start = Offset(40f, 132f),
                 end = Offset(146f, 182f)
@@ -1662,8 +1877,8 @@ private fun DrawScope.drawStylizedHatchbackCar(
                 )
             )
 
-            // Crisp teal front lower chin accent (like empty.jpg)
-            val tealChin = Path().apply {
+            // Crisp themed front lower chin accent
+            val accentChin = Path().apply {
                 moveTo(46f, 162f)
                 lineTo(74f, 152f)
                 lineTo(86f, 186f)
@@ -1671,11 +1886,11 @@ private fun DrawScope.drawStylizedHatchbackCar(
                 close()
             }
             drawPath(
-                path = tealChin,
+                path = accentChin,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF5AE8CC).copy(alpha = alpha),
-                        Color(0xFF1AA698).copy(alpha = alpha)
+                        theme.carChinTop.copy(alpha = alpha),
+                        theme.carChinBottom.copy(alpha = alpha)
                     ),
                     startY = 152f,
                     endY = 188f
@@ -1684,7 +1899,7 @@ private fun DrawScope.drawStylizedHatchbackCar(
 
             // Subtle darker lower rocker shadow strip
             drawLine(
-                color = Color(0xFF0E6E68).copy(alpha = 0.45f * alpha),
+                color = theme.carRockerShadow.copy(alpha = 0.45f * alpha),
                 start = Offset(88f, 178f),
                 end = Offset(136f, 169f),
                 strokeWidth = 5f
@@ -1850,9 +2065,9 @@ private fun DrawScope.drawStylizedHatchbackCar(
             cornerRadius = CornerRadius(1.5f, 1.5f)
         )
 
-        // Compact teal side mirror
+        // Compact themed side mirror
         drawOval(
-            color = Color(0xFF45DFC2).copy(alpha = alpha),
+            color = theme.carMirror.copy(alpha = alpha),
             topLeft = Offset(94f, 134f),
             size = Size(10f, 6.5f)
         )
@@ -2059,7 +2274,7 @@ private fun DrawScope.drawGasPumpStation(
         lineTo(37f, 132f)
         close()
     }
-    drawPath(path = miniNozzle, color = Color(0xFF20B2A4).copy(alpha = alpha))
+    drawPath(path = miniNozzle, color = theme.miniNozzle.copy(alpha = alpha))
     drawPath(
         path = miniNozzle,
         color = theme.structureOutline.copy(alpha = alpha),
@@ -2101,8 +2316,8 @@ private fun DrawScope.drawGasPumpStation(
             path = tealWave,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF34C9B8).copy(alpha = alpha),
-                    Color(0xFF179287).copy(alpha = alpha)
+                    theme.pumpWaveTop.copy(alpha = alpha),
+                    theme.pumpWaveBottom.copy(alpha = alpha)
                 ),
                 startY = 144f,
                 endY = 195f
@@ -2169,9 +2384,9 @@ private fun DrawScope.drawGasPumpStation(
         strokeWidth = 1.3f,
         cap = StrokeCap.Round
     )
-    // Bright teal start/active button on console
+    // Bright themed start/active button on console
     drawRoundRect(
-        color = Color(0xFF28C9B7).copy(alpha = alpha),
+        color = theme.consoleButton.copy(alpha = alpha),
         topLeft = Offset(81f, 117f),
         size = Size(6.5f, 7.5f),
         cornerRadius = CornerRadius(1.5f, 1.5f)
@@ -2410,17 +2625,17 @@ private fun DrawScope.drawRefuelingHoseAndNozzle(
         path = nozzleBody,
         brush = Brush.linearGradient(
             colors = listOf(
-                Color(0xFF4BE2C8).copy(alpha = alpha),
-                Color(0xFF1EB4A3).copy(alpha = alpha),
-                Color(0xFF137F77).copy(alpha = alpha)
+                theme.nozzleLight.copy(alpha = alpha),
+                theme.nozzleMid.copy(alpha = alpha),
+                theme.nozzleDark.copy(alpha = alpha)
             ),
             start = Offset(168f, 25f),
             end = Offset(196f, 56f)
         )
     )
-    // Glossy top bevel highlight on teal nozzle housing
+    // Glossy top bevel highlight on nozzle housing
     drawLine(
-        color = Color(0xFFA7F7E8).copy(alpha = 0.72f * alpha),
+        color = theme.nozzleHighlight.copy(alpha = 0.72f * alpha),
         start = Offset(172f, 29f),
         end = Offset(188f, 33f),
         strokeWidth = 2.6f,
@@ -2471,21 +2686,21 @@ private fun DrawScope.drawRefuelingHoseAndNozzle(
         )
     }
 
-    // 4. Twinkling 4-point sparkle stars & playful micro-droplets around the spout (from fill.jpg)
+    // 4. Twinkling 4-point sparkle stars & playful micro-droplets around the spout
     drawFourPointSparkle(
         center = Offset(spoutMouth.x - 16f, spoutMouth.y - 34f),
         radius = 6.5f * sparklePulse,
-        color = Color(0xFF4AD3C1).copy(alpha = 0.85f * alpha)
+        color = theme.sparkleLight.copy(alpha = 0.85f * alpha)
     )
     drawFourPointSparkle(
         center = Offset(spoutMouth.x - 28f, spoutMouth.y + 10f),
         radius = 4.2f * (1.35f - sparklePulse * 0.45f),
-        color = Color(0xFF4AD3C1).copy(alpha = 0.78f * alpha)
+        color = theme.sparkleLight.copy(alpha = 0.78f * alpha)
     )
     drawFourPointSparkle(
         center = Offset(spoutMouth.x - 7f, spoutMouth.y - 24f),
         radius = 3.0f * (1.25f - sparklePulse * 0.3f),
-        color = Color(0xFF28B8A6).copy(alpha = 0.75f * alpha)
+        color = theme.sparkleMid.copy(alpha = 0.75f * alpha)
     )
 
     // Animated micro-droplet flicks near the spout opening
@@ -2494,12 +2709,12 @@ private fun DrawScope.drawRefuelingHoseAndNozzle(
     val drop1Center = Offset(spoutMouth.x - 12f - d1 * 10f, spoutMouth.y - 4f - sin(d1 * PI.toFloat()) * 6f)
     val drop2Center = Offset(spoutMouth.x + 2f + d2 * 4f, spoutMouth.y - 16f - d2 * 8f)
     drawCircle(
-        color = Color(0xFF39D4C2).copy(alpha = (1f - d1) * 0.85f * alpha),
+        color = theme.dropletAccent.copy(alpha = (1f - d1) * 0.85f * alpha),
         radius = 2.4f,
         center = drop1Center
     )
     drawCircle(
-        color = Color(0xFF39D4C2).copy(alpha = (1f - d2) * 0.85f * alpha),
+        color = theme.dropletAccent.copy(alpha = (1f - d2) * 0.85f * alpha),
         radius = 2.1f,
         center = drop2Center
     )
@@ -2530,9 +2745,9 @@ private fun DrawScope.drawFourPointSparkle(
 // COMPOSE PREVIEWS (LIGHT & DARK THEMES ACROSS ALL 3 STATES)
 // =================================================================================================
 
-@Preview(name = "Refueling - Light", showBackground = true, widthDp = 340)
+@Preview(name = "Refueling - Standard", showBackground = true, widthDp = 340)
 @Composable
-private fun JerrycanAnimationRefuelingLightPreview() {
+private fun JerrycanAnimationRefuelingStandardPreview() {
     CarShareTheme(appTheme = AppTheme.STANDARD) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             JerrycanAnimation(
@@ -2545,14 +2760,14 @@ private fun JerrycanAnimationRefuelingLightPreview() {
     }
 }
 
-@Preview(name = "Draining - Light", showBackground = true, widthDp = 340)
+@Preview(name = "Draining - Princess", showBackground = true, widthDp = 340)
 @Composable
-private fun JerrycanAnimationDrainingLightPreview() {
-    CarShareTheme(appTheme = AppTheme.STANDARD) {
+private fun JerrycanAnimationDrainingPrincessPreview() {
+    CarShareTheme(appTheme = AppTheme.PRINCESS) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             JerrycanAnimation(
-                percentage = 65f,
-                targetPercentage = 22f,
+                percentage = 78f,
+                targetPercentage = 34f,
                 state = FuelAnimationState.DRAINING,
                 modifier = Modifier.padding(16.dp)
             )
@@ -2560,15 +2775,15 @@ private fun JerrycanAnimationDrainingLightPreview() {
     }
 }
 
-@Preview(name = "Idle Reserve - Dark", showBackground = true, widthDp = 340)
+@Preview(name = "Draining - Yellow OLED", showBackground = true, widthDp = 340)
 @Composable
-private fun JerrycanAnimationIdleDarkPreview() {
-    CarShareTheme(appTheme = AppTheme.DARK_BLUE) {
+private fun JerrycanAnimationDrainingYellowOledPreview() {
+    CarShareTheme(appTheme = AppTheme.YELLOW_OLED) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             JerrycanAnimation(
-                percentage = 18f,
-                targetPercentage = 18f,
-                state = FuelAnimationState.IDLE,
+                percentage = 82f,
+                targetPercentage = 40f,
+                state = FuelAnimationState.DRAINING,
                 modifier = Modifier.padding(16.dp)
             )
         }
@@ -2577,7 +2792,7 @@ private fun JerrycanAnimationIdleDarkPreview() {
 
 @Preview(name = "Refueling - Dark Blue", showBackground = true, widthDp = 340)
 @Composable
-private fun JerrycanAnimationRefuelingDarkPreview() {
+private fun JerrycanAnimationRefuelingDarkBluePreview() {
     CarShareTheme(appTheme = AppTheme.DARK_BLUE) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             JerrycanAnimation(

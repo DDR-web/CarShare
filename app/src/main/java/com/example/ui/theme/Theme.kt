@@ -27,7 +27,8 @@ data class ThemeTokens(
     val timelineTrackColor: Color,
     val bottomBarBg: Color,
     val bottomBarIcon: Color,
-    val isDark: Boolean = false
+    val isDark: Boolean = false,
+    val appTheme: AppTheme = AppTheme.STANDARD
 ) {
     companion object {
         fun forTheme(theme: AppTheme): ThemeTokens = when (theme) {
@@ -54,7 +55,8 @@ data class ThemeTokens(
                 timelineTrackColor = Color(0xFFE2E8F0),
                 bottomBarBg = CarShareColors.StandardCard,
                 bottomBarIcon = Color(0xFF475569),
-                isDark = false
+                isDark = false,
+                appTheme = AppTheme.STANDARD
             )
             AppTheme.PRINCESS -> ThemeTokens(
                 screenBackground = CarShareColors.PrincessBackground,
@@ -79,7 +81,8 @@ data class ThemeTokens(
                 timelineTrackColor = Color(0xFFFCE7F0),
                 bottomBarBg = Color.White,
                 bottomBarIcon = Color(0xFF8A6676),
-                isDark = false
+                isDark = false,
+                appTheme = AppTheme.PRINCESS
             )
             AppTheme.YELLOW_OLED -> ThemeTokens(
                 screenBackground = CarShareColors.OledBackground,
@@ -104,7 +107,8 @@ data class ThemeTokens(
                 timelineTrackColor = Color(0xFF2E2E2E),
                 bottomBarBg = Color(0xFF151515),
                 bottomBarIcon = Color(0xFFE0E0E0),
-                isDark = true
+                isDark = true,
+                appTheme = AppTheme.YELLOW_OLED
             )
             AppTheme.DARK_BLUE -> ThemeTokens(
                 screenBackground = CarShareColors.DarkBlueBackground,
@@ -129,7 +133,8 @@ data class ThemeTokens(
                 timelineTrackColor = Color(0xFF26334D),
                 bottomBarBg = CarShareColors.DarkBlueCard,
                 bottomBarIcon = Color(0xFFE2E8F0),
-                isDark = true
+                isDark = true,
+                appTheme = AppTheme.DARK_BLUE
             )
         }
     }
