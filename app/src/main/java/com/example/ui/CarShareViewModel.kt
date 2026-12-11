@@ -3,7 +3,9 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.CarGroup
+import com.example.data.DriverProfile
 import com.example.data.FirebaseConfig
 import com.example.data.FirebaseRepository
 import com.example.data.FirebaseRuntimeManager
@@ -18,8 +20,14 @@ import com.example.notifications.BookingNotificationStore
 import com.example.notifications.BookingNotifier
 import com.example.ui.i18n.AppStrings
 import com.example.ui.util.AvailabilityHelper
+import com.example.ui.util.ProfilePhotoHelper
+import com.example.update.AppUpdateManager
+import com.example.update.ReleaseInfo
+import com.example.update.UpdateCheckResult
+import com.example.update.UpdateDownloadState
 import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -31,6 +39,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -65,6 +74,24 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         FirebaseRuntimeManager.ensureInitialized(application)
     )
     val isFirebaseConfigured: StateFlow<Boolean> = _isFirebaseConfigured.asStateFlow()
+
+    private val _driverProfiles = MutableStateFlow<List<DriverProfile>>(emptyList())
+    val driverProfiles: StateFlow<List<DriverProfile>> = _driverProfiles.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<ReleaseInfo?>(null)
+    val availableUpdate: StateFlow<ReleaseInfo?> = _availableUpdate.asStateFlow()
+
+    private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateCheckMessage = MutableStateFlow<String?>(null)
+    val updateCheckMessage: StateFlow<String?> = _updateCheckMessage.asStateFlow()
+
+    private var hasAutoCheckedUpdates = false
+    private var updateDownloadJob: Job? = null
 
     val isUsingRuntimeFirebase: Boolean
         get() = !FirebaseRuntimeManager.isEmbeddedConfigAvailable(getApplication())
@@ -152,8 +179,17 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
+                val profilesJob = launch {
+                    repository.observeProfiles(groupId).collect { profiles ->
+                        _driverProfiles.value = profiles
+                    }
+                }
+                launch {
+                    syncOwnProfileToCloud(settings.value)
+                }
                 groupJob.join()
                 bookingsJob.join()
+                profilesJob.join()
             } catch (e: Exception) {
                 recordNonFatal(e)
             }
@@ -244,6 +280,9 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
         fetchPrenotazioni()
         startPolling()
+        viewModelScope.launch {
+            syncOwnProfileToCloud(settings.value)
+        }
     }
 
     fun leaveGroup(onFinished: (() -> Unit)? = null) {
@@ -255,9 +294,92 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             }
             settingsManager.clearGroup()
             _fuelLevel.value = null
+            _driverProfiles.value = emptyList()
             _uiState.value = UiState.Success(emptyList())
             onFinished?.invoke()
         }
+    }
+
+    private suspend fun syncOwnProfileToCloud(current: UserSettings) {
+        if (!_isFirebaseConfigured.value) return
+        val groupId = current.groupId?.takeIf { it.isNotBlank() } ?: return
+        val driverName = current.currentDeviceUser?.takeIf { it.isNotBlank() }
+            ?: current.allUsers.firstOrNull()?.takeIf { it.isNotBlank() }
+            ?: return
+        try {
+            val photoBase64 = withContext(Dispatchers.IO) {
+                if (!current.profilePhotoUri.isNullOrBlank()) {
+                    ProfilePhotoHelper.encodePhotoToBase64Thumbnail(current.profilePhotoUri)
+                } else {
+                    null
+                }
+            }
+            repository.upsertProfile(
+                groupId = groupId,
+                displayName = driverName,
+                avatarId = if (photoBase64 == null) (current.profileAvatarId ?: "cat") else current.profileAvatarId,
+                photoBase64 = photoBase64
+            )
+        } catch (e: Exception) {
+            recordNonFatal(e)
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        if (!manual && hasAutoCheckedUpdates) return
+        if (_isCheckingUpdate.value) return
+        hasAutoCheckedUpdates = true
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            if (manual) {
+                _updateCheckMessage.value = null
+            }
+            val strings = AppStrings.forLanguage(settings.value.language)
+            when (val result = AppUpdateManager.checkForUpdate(BuildConfig.VERSION_NAME, BuildConfig.GITHUB_UPDATE_REPO)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _availableUpdate.value = result.release
+                    _updateDownloadState.value = UpdateDownloadState.Idle
+                    _updateCheckMessage.value = null
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    if (manual) {
+                        _updateCheckMessage.value = strings.appUpToDate
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    if (manual) {
+                        _updateCheckMessage.value = strings.updateCheckError
+                    }
+                }
+            }
+            _isCheckingUpdate.value = false
+        }
+    }
+
+    fun startUpdateDownload() {
+        val release = _availableUpdate.value ?: return
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            AppUpdateManager.downloadApk(getApplication(), release).collect { state ->
+                _updateDownloadState.value = state
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _updateDownloadState.value = UpdateDownloadState.Idle
+    }
+
+    fun dismissUpdateDialog() {
+        if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
+        _availableUpdate.value = null
+        _updateDownloadState.value = UpdateDownloadState.Idle
+    }
+
+    fun clearUpdateCheckMessage() {
+        _updateCheckMessage.value = null
     }
 
     fun setCurrentGpsAsHomeGarage(onResult: (Boolean) -> Unit) {
@@ -409,9 +531,17 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         val groupConfigChanged = oldSettings.allUsers != newSettings.allUsers ||
             oldSettings.carModelId != newSettings.carModelId ||
             oldSettings.propulsionType != newSettings.propulsionType
+        val profileChanged = oldSettings.profilePhotoUri != newSettings.profilePhotoUri ||
+            oldSettings.profileAvatarId != newSettings.profileAvatarId ||
+            oldSettings.currentDeviceUser != newSettings.currentDeviceUser
         settingsManager.updateSettings(newSettings)
         refreshLocation()
         val groupId = newSettings.groupId?.takeIf { it.isNotBlank() }
+        if (profileChanged && groupId != null) {
+            viewModelScope.launch {
+                syncOwnProfileToCloud(newSettings)
+            }
+        }
         if (groupConfigChanged && groupId != null) {
             viewModelScope.launch {
                 try {

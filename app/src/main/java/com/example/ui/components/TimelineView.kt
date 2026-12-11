@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
-val TimelineEmptyStateHeight = 114.dp
+val TimelineEmptyStateHeight = 102.dp
 
 object TimelineUtils {
     fun timeToFraction(time: LocalTime, startHour: Int = 8, endHour: Int = 20): Float {

@@ -16,8 +16,10 @@ android {
     applicationId = "com.carshare.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0.0"
+    versionCode = 3
+    versionName = "2.1.0"
+
+    buildConfigField("String", "GITHUB_UPDATE_REPO", "\"DDR-web/CarShare\"")
 
     if (!useEmbeddedFirebase) {
       // Allow Crashlytics SDK to initialize cleanly when Firebase is configured at runtime

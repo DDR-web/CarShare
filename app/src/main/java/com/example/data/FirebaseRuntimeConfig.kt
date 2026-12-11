@@ -130,14 +130,18 @@ object FirebaseRuntimeManager {
     @Synchronized
     fun ensureInitialized(context: Context): Boolean {
         val appContext = context.applicationContext
-        if (FirebaseApp.getApps(appContext).isNotEmpty()) {
-            return true
-        }
-        // 1. Check compile-time embedded google-services.json
         val embedded = try {
             FirebaseOptions.fromResource(appContext)
         } catch (_: Exception) {
             null
+        }
+        // Cache embedded config into SharedPreferences so future updates to the universal GitHub APK
+        // seamlessly preserve this phone's Firebase project without requiring a re-import.
+        if (embedded != null && loadSavedConfig(appContext) == null) {
+            persistEmbeddedIfValid(appContext, embedded)
+        }
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) {
+            return true
         }
         if (embedded != null) {
             return try {
@@ -150,6 +154,19 @@ object FirebaseRuntimeManager {
         // 2. Check runtime user-imported configuration
         val saved = loadSavedConfig(appContext) ?: return false
         return initializeWithConfig(appContext, saved)
+    }
+
+    private fun persistEmbeddedIfValid(appContext: Context, options: FirebaseOptions) {
+        val pid = options.projectId?.takeIf { it.isNotBlank() } ?: return
+        val appId = options.applicationId.takeIf { it.isNotBlank() } ?: return
+        val apiKey = options.apiKey.takeIf { it.isNotBlank() } ?: return
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_PROJECT_ID, pid)
+            putString(KEY_APP_ID, appId)
+            putString(KEY_API_KEY, apiKey)
+            putString(KEY_GCM_SENDER_ID, options.gcmSenderId)
+            putString(KEY_STORAGE_BUCKET, options.storageBucket)
+        }
     }
 
     @Synchronized

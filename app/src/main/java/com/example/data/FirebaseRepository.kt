@@ -144,6 +144,43 @@ class FirebaseRepository(
         awaitClose { registration.remove() }
     }
 
+    fun observeProfiles(groupId: String): Flow<List<DriverProfile>> = callbackFlow {
+        val registration = db.collection(COLLECTION_GROUPS)
+            .document(groupId)
+            .collection(SUBCOLLECTION_PROFILES)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                val profiles = snapshot?.documents?.mapNotNull { it.toDriverProfile() }.orEmpty()
+                trySend(profiles)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    suspend fun upsertProfile(
+        groupId: String,
+        displayName: String,
+        avatarId: String?,
+        photoBase64: String?
+    ) {
+        val trimmedName = displayName.trim()
+        if (trimmedName.isEmpty()) return
+        val uid = ensureSignedIn()
+        val key = DriverProfileKey.fromName(trimmedName)
+        val data = hashMapOf<String, Any?>(
+            "displayName" to trimmedName.take(80),
+            "avatarId" to avatarId?.trim()?.takeIf { it.isNotEmpty() }?.take(32),
+            "photoBase64" to photoBase64?.takeIf { it.isNotBlank() && it.length <= 45_000 },
+            "updatedByUid" to uid,
+            "updatedAt" to Timestamp.now()
+        )
+        db.collection(COLLECTION_GROUPS)
+            .document(groupId)
+            .collection(SUBCOLLECTION_PROFILES)
+            .document(key)
+            .set(data)
+            .await()
+    }
+
     suspend fun getGroupOnce(groupId: String): CarGroup? {
         ensureSignedIn()
         return db.collection(COLLECTION_GROUPS).document(groupId).get().await().toCarGroup()
@@ -295,6 +332,7 @@ class FirebaseRepository(
         const val COLLECTION_GROUPS = "groups"
         const val COLLECTION_INVITES = "invites"
         const val SUBCOLLECTION_BOOKINGS = "bookings"
+        const val SUBCOLLECTION_PROFILES = "profiles"
 
         internal fun DocumentSnapshot.toCarGroup(): CarGroup? {
             if (!exists()) return null
@@ -342,6 +380,17 @@ class FirebaseRepository(
                 oraFine = oraFine,
                 conducente = conducente,
                 note = note
+            )
+        }
+
+        internal fun DocumentSnapshot.toDriverProfile(): DriverProfile? {
+            if (!exists()) return null
+            val name = getString("displayName")?.takeIf { it.isNotBlank() } ?: return null
+            return DriverProfile(
+                profileKey = id,
+                displayName = name,
+                avatarId = getString("avatarId"),
+                photoBase64 = getString("photoBase64")
             )
         }
     }

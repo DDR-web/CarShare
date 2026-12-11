@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.Prenotazione
 import com.example.data.vehicle.VehicleCatalog
 import com.example.ui.components.BottomNavBar
@@ -57,10 +58,13 @@ import com.example.ui.dialogs.FuelBatteryDialog
 import com.example.ui.dialogs.ProfileCustomizationDialog
 import com.example.ui.dialogs.SettingsDialog
 import com.example.ui.dialogs.ShareGroupDialog
+import com.example.ui.dialogs.UpdateDialog
+import com.example.ui.dialogs.UsageStatsDialog
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.CarShareTheme
 import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.util.VibrationHelper
+import com.example.update.AppUpdateManager
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,7 +82,17 @@ fun HomeScreen(
     val isOnboardingBusy by viewModel.isOnboardingBusy.collectAsState()
     val onboardingError by viewModel.onboardingError.collectAsState()
     val isFirebaseConfigured by viewModel.isFirebaseConfigured.collectAsState()
+    val driverProfiles by viewModel.driverProfiles.collectAsState()
+    val availableUpdate by viewModel.availableUpdate.collectAsState()
+    val updateDownloadState by viewModel.updateDownloadState.collectAsState()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val updateCheckMessage by viewModel.updateCheckMessage.collectAsState()
     val context = LocalContext.current
+
+    // Silent automatic GitHub release check once at startup
+    LaunchedEffect(Unit) {
+        viewModel.checkForUpdates(manual = false)
+    }
 
     LifecycleStartEffect(viewModel) {
         viewModel.setInForeground(true)
@@ -131,6 +145,7 @@ fun HomeScreen(
     var showFuelDialog by remember { mutableStateOf(false) }
     var showAddBookingDialog by remember { mutableStateOf(false) }
     var showShareGroupDialog by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
     var bookingToEdit by remember { mutableStateOf<Prenotazione?>(null) }
 
     var saveConfirmationMessage by remember { mutableStateOf<String?>(null) }
@@ -205,7 +220,11 @@ fun HomeScreen(
                     bookingToEdit = booking
                     showAddBookingDialog = true
                 },
-                onSettingsClick = { showSettingsDialog = true },
+                onStatsClick = { showStatsDialog = true },
+                onSettingsClick = {
+                    viewModel.clearUpdateCheckMessage()
+                    showSettingsDialog = true
+                },
                 onAddBookingClick = {
                     bookingToEdit = null
                     showAddBookingDialog = true
@@ -263,6 +282,10 @@ fun HomeScreen(
                             viewModel.resetFirebaseConfig()
                         }
                     } else null,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    isCheckingUpdate = isCheckingUpdate,
+                    updateStatusMessage = updateCheckMessage,
+                    onCheckForUpdatesClick = { viewModel.checkForUpdates(manual = true) },
                     onDismiss = { showSettingsDialog = false }
                 )
             }
@@ -339,6 +362,43 @@ fun HomeScreen(
                 )
             }
 
+            if (showStatsDialog) {
+                val allBookings = (uiState as? UiState.Success)?.prenotazioni.orEmpty()
+                UsageStatsDialog(
+                    bookings = allBookings,
+                    allUsers = settings.allUsers,
+                    driverProfiles = driverProfiles,
+                    currentDeviceUser = settings.currentDeviceUser ?: settings.allUsers.firstOrNull(),
+                    localProfilePhotoUri = settings.profilePhotoUri,
+                    localProfileAvatarId = settings.profileAvatarId,
+                    strings = strings,
+                    onDismiss = { showStatsDialog = false }
+                )
+            }
+
+            val releaseToShow = availableUpdate
+            if (releaseToShow != null) {
+                UpdateDialog(
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    release = releaseToShow,
+                    downloadState = updateDownloadState,
+                    strings = strings,
+                    onStartDownload = { viewModel.startUpdateDownload() },
+                    onCancelDownload = { viewModel.cancelUpdateDownload() },
+                    onInstallApk = { apkFile ->
+                        try {
+                            context.startActivity(AppUpdateManager.createInstallApkIntent(context, apkFile))
+                        } catch (_: Exception) {}
+                    },
+                    onOpenInstallPermission = {
+                        try {
+                            context.startActivity(AppUpdateManager.createInstallPermissionIntent(context))
+                        } catch (_: Exception) {}
+                    },
+                    onDismiss = { viewModel.dismissUpdateDialog() }
+                )
+            }
+
             // Centered Animated Save Confirmation Badge (drawn on top of all views)
             SaveConfirmationBadge(
                 message = saveConfirmationMessage,
@@ -375,6 +435,7 @@ fun HomeScreenContent(
     onRetryClick: () -> Unit = {},
     onDateSelected: (LocalDate) -> Unit = {},
     onBookingClick: (Prenotazione) -> Unit = {},
+    onStatsClick: (() -> Unit)? = null,
     onSettingsClick: () -> Unit = {},
     onAddBookingClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -486,11 +547,12 @@ fun HomeScreenContent(
                     allUsers = allUsers,
                     strings = strings,
                     onDateSelected = onDateSelected,
-                    onBookingClick = onBookingClick
+                    onBookingClick = onBookingClick,
+                    onStatsClick = onStatsClick
                 )
 
-                // Extra bottom padding so content doesn't get covered by the floating dock
-                Spacer(modifier = Modifier.height(70.dp))
+                // Extra bottom padding so content never touches or gets covered by the floating dock
+                Spacer(modifier = Modifier.height(98.dp))
                 }
             }
         }

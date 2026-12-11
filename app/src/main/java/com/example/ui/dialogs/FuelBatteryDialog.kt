@@ -36,7 +36,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.vehicle.PropulsionType
 import com.example.ui.components.animation.AnalogFuelGauge
 import com.example.ui.components.animation.BatteryAnimation
-import com.example.ui.components.animation.DashboardFuelGauge
+import com.example.ui.components.animation.FuelAnimationState
 import com.example.ui.components.animation.JerrycanAnimation
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.LocalThemeTokens
@@ -77,7 +77,7 @@ fun FuelBatteryDialog(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 8.dp, vertical = 16.dp),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
@@ -85,7 +85,7 @@ fun FuelBatteryDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val title = if (propulsionType == PropulsionType.BATTERY) strings.battery else strings.fuel
@@ -99,24 +99,19 @@ fun FuelBatteryDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 if (isSaving) {
-                    // Show Saving Animation
+                    // Show Dedicated Saving Animation (charging/discharging or refueling/draining)
                     if (propulsionType == PropulsionType.BATTERY) {
                         BatteryAnimation(
                             initialLevel = initialLevel,
                             targetLevel = currentLevel,
-                            direction = saveDirection
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "$currentLevel%",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.textPrimary
+                            direction = saveDirection,
+                            showAnimatedLabel = true
                         )
                     } else {
-                        AnalogFuelGauge(
-                            level = currentLevel,
-                            onLevelChange = {}
+                        JerrycanAnimation(
+                            percentage = initialLevel.toFloat(),
+                            targetPercentage = currentLevel.toFloat(),
+                            state = FuelAnimationState.fromDirection(saveDirection)
                         )
                     }
 
@@ -129,7 +124,7 @@ fun FuelBatteryDialog(
                         color = tokens.textSecondary
                     )
 
-                    // Execute asynchronous save and keep animation visible for at least 1600ms
+                    // Execute asynchronous save and keep animation visible for at least 1850ms
                     LaunchedEffect(Unit) {
                         val startTime = System.currentTimeMillis()
                         var saveSuccess = false
@@ -140,7 +135,7 @@ fun FuelBatteryDialog(
                             }
                         }
                         val elapsed = System.currentTimeMillis() - startTime
-                        val remaining = (1600 - elapsed).coerceAtLeast(0)
+                        val remaining = (1850 - elapsed).coerceAtLeast(0)
                         if (remaining > 0) {
                             delay(remaining)
                         }

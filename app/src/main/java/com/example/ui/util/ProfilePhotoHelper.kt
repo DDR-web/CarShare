@@ -4,11 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 object ProfilePhotoHelper {
+    private const val MAX_BASE64_LENGTH = 42_000
+
     fun savePhotoFromUri(context: Context, sourceUri: Uri): String? {
         return try {
             // Clean up old avatar files in internal storage
@@ -27,6 +31,54 @@ object ProfilePhotoHelper {
     }
 
     fun loadThumbnail(path: String?, maxDim: Int = 256): ImageBitmap? {
+        return decodeBitmapScaled(path, maxDim)?.asImageBitmap()
+    }
+
+    /**
+     * Produces a compact center-cropped JPEG thumbnail encoded as Base64 (~3-8 KB)
+     * suitable for syncing across devices in Firestore (Spark free tier, no Storage required).
+     */
+    fun encodePhotoToBase64Thumbnail(path: String?, maxDim: Int = 96, quality: Int = 72): String? {
+        val raw = decodeBitmapScaled(path, maxDim * 2) ?: return null
+        return try {
+            val side = minOf(raw.width, raw.height)
+            val cropX = (raw.width - side) / 2
+            val cropY = (raw.height - side) / 2
+            val square = Bitmap.createBitmap(raw, cropX, cropY, side, side)
+            val scaled = Bitmap.createScaledBitmap(square, maxDim, maxDim, true)
+            if (square !== raw) square.recycle()
+            if (scaled !== raw) raw.recycle()
+
+            var q = quality
+            var encoded: String? = null
+            while (q >= 35) {
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
+                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                if (b64.length <= MAX_BASE64_LENGTH) {
+                    encoded = b64
+                    break
+                }
+                q -= 12
+            }
+            scaled.recycle()
+            encoded
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun decodeBase64Thumbnail(base64: String?): ImageBitmap? {
+        if (base64.isNullOrBlank()) return null
+        return try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun decodeBitmapScaled(path: String?, maxDim: Int): Bitmap? {
         if (path.isNullOrBlank()) return null
         val file = File(path)
         if (!file.exists()) return null
@@ -46,7 +98,7 @@ object ProfilePhotoHelper {
                 this.inSampleSize = inSampleSize
                 inPreferredConfig = Bitmap.Config.RGB_565
             }
-            BitmapFactory.decodeFile(file.absolutePath, decodeOptions)?.asImageBitmap()
+            BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
         } catch (_: Throwable) {
             null
         }

@@ -43,6 +43,15 @@ rules_version = '2';
 //   - createdByUid: string (required, immutable, == request.auth.uid on create, 1..128 chars)
 //   - updatedAt: timestamp (required)
 //
+// Subcollection: groups/{groupId}/profiles
+// Document ID: {profileId} - safe lowercase slug (^[a-z0-9_-]{1,64}$)
+// Fields:
+//   - displayName: string (required, 1..80 chars) - driver display name
+//   - avatarId: string | null (optional, 0..32 chars when non-null) - selected avatar ID
+//   - photoBase64: string | null (optional, 0..45000 chars when non-null) - compressed ~96x96 JPEG thumbnail (max ~32 KB raw)
+//   - updatedByUid: string (required, == request.auth.uid on create & update, 1..128 chars) - last editor UID
+//   - updatedAt: timestamp (required) - last update timestamp
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -92,6 +101,11 @@ service cloud.firestore {
     // Validate safe document/group ID (prevents path segment injection)
     function isValidId(id) {
       return id is string && id.matches('^[a-zA-Z0-9_-]{1,64}$');
+    }
+
+    // Validate safe lowercase profile slug ID
+    function isValidProfileId(id) {
+      return id is string && id.matches('^[a-z0-9_-]{1,64}$');
     }
 
     // Validate 6-character uppercase alphanumeric invite code
@@ -227,6 +241,21 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidProfile(data) {
+      return hasOnlyAllowedFields([
+               'displayName', 'avatarId', 'photoBase64',
+               'updatedByUid', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'displayName', 'updatedByUid', 'updatedAt'
+             ]) &&
+             isValidString(data.displayName, 1, 80) &&
+             isValidOptionalNullableString(data, 'avatarId', 0, 32) &&
+             isValidOptionalNullableString(data, 'photoBase64', 0, 45000) &&
+             isValidString(data.updatedByUid, 1, 128) &&
+             data.updatedAt is timestamp;
+    }
+
     // Existing member may keep memberUids unchanged or remove ONLY themselves
     function isValidMemberListUpdateByMember(oldMembers, newMembers) {
       return newMembers == oldMembers ||
@@ -325,6 +354,23 @@ service cloud.firestore {
                       isValidBooking(request.resource.data, bookingId) &&
                       uidNotModified() &&
                       areImmutableFieldsUnchanged(['id', 'createdByUid']);
+
+        allow delete: if isGroupMember(groupId);
+      }
+
+      // Driver profiles subcollection (avatar + compressed thumbnail) scoped strictly to group members
+      match /profiles/{profileId} {
+        allow read: if isGroupMember(groupId);
+
+        allow create: if isGroupMember(groupId) &&
+                      isValidProfileId(profileId) &&
+                      isValidProfile(request.resource.data) &&
+                      isOwner(request.resource.data.updatedByUid);
+
+        allow update: if isGroupMember(groupId) &&
+                      isValidProfileId(profileId) &&
+                      isValidProfile(request.resource.data) &&
+                      isOwner(request.resource.data.updatedByUid);
 
         allow delete: if isGroupMember(groupId);
       }

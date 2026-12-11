@@ -114,6 +114,33 @@ interface AppStrings {
     val firebaseInvalidConfigError: String
     val changeFirebaseProject: String
 
+    // App Updates (GitHub Releases)
+    val checkForUpdates: String
+    val checkingForUpdates: String
+    val appUpToDate: String
+    val updateCheckError: String
+    val updateAvailableTitle: String
+    val updateDownloadSize: String
+    val updateLater: String
+    val updateNow: String
+    val updateDownloading: String
+    val updateReadyToInstall: String
+    val updateInstallPermissionNeeded: String
+    val updateAllowInstallAction: String
+    val updateInstallNow: String
+    val updateDownloadError: String
+
+    // Usage Statistics
+    val statsTitle: String
+    val statsButton: String
+    val statsPeriodMonth: String
+    val statsPeriodYear: String
+    val statsPeriodAll: String
+    val statsTotalHours: String
+    val statsTotalBookings: String
+    val statsNoData: String
+    fun statsBookingsCount(count: Int): String
+
     fun newBookingText(who: String, date: String, startTime: String, endTime: String): String
     fun greeting(userName: String): String
     fun greeting(user1: String, user2: String): String = greeting(user1)
@@ -238,6 +265,31 @@ object ItalianStrings : AppStrings {
     override val firebaseInvalidConfigError: String = "File o dati Firebase non validi. Assicurati di usare il tuo google-services.json reale."
     override val changeFirebaseProject: String = "Cambia progetto Firebase"
 
+    override val checkForUpdates: String = "Controlla aggiornamenti"
+    override val checkingForUpdates: String = "Controllo aggiornamenti..."
+    override val appUpToDate: String = "L'app è già aggiornata"
+    override val updateCheckError: String = "Impossibile controllare gli aggiornamenti"
+    override val updateAvailableTitle: String = "Aggiornamento disponibile"
+    override val updateDownloadSize: String = "Dimensione download"
+    override val updateLater: String = "Più tardi"
+    override val updateNow: String = "Aggiorna"
+    override val updateDownloading: String = "Download aggiornamento in corso..."
+    override val updateReadyToInstall: String = "Download completato! Tocca qui sotto per installare la nuova versione."
+    override val updateInstallPermissionNeeded: String = "Consenti l'installazione di app da CarShare nelle impostazioni Android, poi tocca Installa."
+    override val updateAllowInstallAction: String = "Consenti installazione"
+    override val updateInstallNow: String = "Installa ora"
+    override val updateDownloadError: String = "Errore durante il download"
+
+    override val statsTitle: String = "Statistiche Utilizzo"
+    override val statsButton: String = "Statistiche"
+    override val statsPeriodMonth: String = "Mese"
+    override val statsPeriodYear: String = "Anno"
+    override val statsPeriodAll: String = "Tutto"
+    override val statsTotalHours: String = "Ore totali"
+    override val statsTotalBookings: String = "Prenotazioni"
+    override val statsNoData: String = "Nessuna prenotazione registrata in questo periodo."
+    override fun statsBookingsCount(count: Int): String = if (count == 1) "1 prenotazione" else "$count prenotazioni"
+
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who ha prenotato l'auto per il $date dalle $startTime alle $endTime"
 
@@ -356,6 +408,31 @@ object EnglishStrings : AppStrings {
     override val firebaseConnectAction: String = "Connect Firebase"
     override val firebaseInvalidConfigError: String = "Invalid Firebase file or fields. Make sure you select your real google-services.json."
     override val changeFirebaseProject: String = "Switch Firebase project"
+
+    override val checkForUpdates: String = "Check for updates"
+    override val checkingForUpdates: String = "Checking for updates..."
+    override val appUpToDate: String = "You're up to date"
+    override val updateCheckError: String = "Could not check for updates"
+    override val updateAvailableTitle: String = "Update Available"
+    override val updateDownloadSize: String = "Download size"
+    override val updateLater: String = "Later"
+    override val updateNow: String = "Update"
+    override val updateDownloading: String = "Downloading update..."
+    override val updateReadyToInstall: String = "Download complete! Tap below to install the new version."
+    override val updateInstallPermissionNeeded: String = "Allow CarShare to install apps in Android Settings, then tap Install."
+    override val updateAllowInstallAction: String = "Allow installation"
+    override val updateInstallNow: String = "Install now"
+    override val updateDownloadError: String = "Download failed"
+
+    override val statsTitle: String = "Usage Statistics"
+    override val statsButton: String = "Stats"
+    override val statsPeriodMonth: String = "Month"
+    override val statsPeriodYear: String = "Year"
+    override val statsPeriodAll: String = "All Time"
+    override val statsTotalHours: String = "Total Hours"
+    override val statsTotalBookings: String = "Bookings"
+    override val statsNoData: String = "No bookings recorded in this period."
+    override fun statsBookingsCount(count: Int): String = if (count == 1) "1 booking" else "$count bookings"
 
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who booked the car on $date from $startTime to $endTime"

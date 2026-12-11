@@ -38,9 +38,11 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.data.settings.UserSettings
 import com.example.data.vehicle.PropulsionType
 import com.example.data.vehicle.VehicleCatalog
@@ -85,6 +88,10 @@ fun SettingsDialog(
     onSetHomeGarageClick: () -> Unit,
     onLeaveGroupClick: () -> Unit,
     onChangeFirebaseClick: (() -> Unit)? = null,
+    appVersion: String = BuildConfig.VERSION_NAME,
+    isCheckingUpdate: Boolean = false,
+    updateStatusMessage: String? = null,
+    onCheckForUpdatesClick: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val tokens = LocalThemeTokens.current
@@ -748,6 +755,67 @@ fun SettingsDialog(
                                     text = activeStrings.changeFirebaseProject,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
+                                    color = tokens.textSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    if (onCheckForUpdatesClick != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val updateShape = RoundedCornerShape(14.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(updateShape)
+                                .background(tokens.statusCardBg)
+                                .border(1.dp, tokens.textSecondary.copy(alpha = 0.18f), updateShape)
+                                .clickable(enabled = !isCheckingUpdate) {
+                                    VibrationHelper.click(context)
+                                    onCheckForUpdatesClick()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isCheckingUpdate) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = tokens.primaryAccent
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.SystemUpdate,
+                                            contentDescription = null,
+                                            tint = tokens.primaryAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isCheckingUpdate) activeStrings.checkingForUpdates else activeStrings.checkForUpdates,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.textPrimary
+                                    )
+                                }
+                                Text(
+                                    text = "v$appVersion",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.textSecondary
+                                )
+                            }
+                            if (!updateStatusMessage.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = updateStatusMessage,
+                                    fontSize = 11.5.sp,
                                     color = tokens.textSecondary
                                 )
                             }

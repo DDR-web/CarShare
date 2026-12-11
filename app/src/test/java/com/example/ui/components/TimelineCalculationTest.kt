@@ -8,7 +8,7 @@ import java.time.LocalTime
 class TimelineCalculationTest {
     @Test
     fun testTimelineEmptyStateHeight() {
-        assertEquals(114.dp, TimelineEmptyStateHeight)
+        assertEquals(102.dp, TimelineEmptyStateHeight)
     }
 
     @Test

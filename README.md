@@ -33,9 +33,11 @@ It runs **100% on Firebase Spark (free tier, no credit card required)** using a 
 ## Key Features
 
 - **Real-Time Shared Schedule**: Continuous 1:1 horizontal date scroller, daily timeline with live "Now" indicator, color-coded driver pills, and midnight (`00:00`) booking support.
+- **Usage Statistics & Leaderboard**: Interactive donut ring chart and per-driver usage bar chart showing hours driven, booking counts, and synced profile avatars/photos across Month, Year, and All Time filters.
 - **QR Code & 6-Character Group Pairing**: Create a car group in seconds and invite other drivers via QR code (powered by Google Code Scanner — **no camera permission required**) or 6-character code.
 - **Multi-Group Isolation on One Firebase**: Host multiple independent cars/families on the same free Firebase project. Strict [Firestore Security Rules](firestore.rules) isolate each group (`groups/{groupId}`) so members can only read and write their own car's data.
-- **Fuel & EV Battery Tracking**: Interactive touch/drag **Analog Fuel Gauge** for petrol/diesel cars and animated **Battery** selector for EVs, with crisp hardware haptic feedback.
+- **Fuel & EV Battery Tracking**: Interactive touch/drag **Analog Fuel Gauge** for petrol/diesel cars, animated **refueling/draining tank** and **charging/discharging battery** transitions with live deltas and crisp hardware haptic feedback.
+- **In-App Auto-Updater**: Automatically checks GitHub Releases for newer versions (plus manual check in Settings), downloads updates with an animated car progress bar, and launches the Android installer while preserving your Firebase setup and data.
 - **Smart Car Location Tracking**:
   - **Booking GPS mode**: Shows *"Home Garage"* when no booking is active; automatically updates the shared location from the active driver's GPS during their booking and detects when parked near the group's configured Home Garage (1 km geofence).
   - **Bluetooth Smart Tag mode**: Optional BLE proximity detection (Samsung SmartTag, Tile, Google Find My Device, or custom Bluetooth name/MAC).
@@ -57,7 +59,8 @@ Cloud Firestore
     ├── users[], fuelLevel, carLocation
     ├── carModelId, propulsionType
     ├── homeLat, homeLon, homeAddressHint
-    └── bookings/{bookingId}          # All bookings scoped strictly to parent group members
+    ├── bookings/{bookingId}          # All bookings scoped strictly to parent group members
+    └── profiles/{profileId}          # Synced driver avatars & compact photo thumbnails
 ```
 
 - **Zero secrets in source code**: `app/google-services.json`, `.firebaserc`, and personal home coordinates are never committed.
@@ -80,7 +83,7 @@ CarShare never embeds any shared or private Firebase credentials in its public r
 ### Step 2 — Install the App
 
 #### Option A: Download the Universal APK (Fastest — No Coding Required)
-1. Download **`CarShare-v2.0.0-universal.apk`** from the [GitHub Releases](https://github.com/DDR-web/CarShare/releases/latest) page and install it on your Android phone.
+1. Download **`CarShare-v2.1.0-universal.apk`** from the [GitHub Releases](https://github.com/DDR-web/CarShare/releases/latest) page and install it on your Android phone.
 2. Transfer/download your own **`google-services.json`** onto your phone.
 3. Open CarShare → tap **Import `google-services.json`** (or enter Project ID, App ID, and API Key manually) → done! The app connects exclusively to **your own** private Firebase project.
 
