@@ -39,12 +39,15 @@ interface AppStrings {
     val bugDescription: String
     val save: String
     val cancel: String
+    val close: String
     val delete: String
     val confirmDeletePrompt: String
     val saving: String
     val bookingTitle: String
+    val bookingDetails: String
     val editBooking: String
     val newBooking: String
+    fun bookingReadOnlyHint(ownerName: String): String
     val date: String
     val startTime: String
     val endTime: String
@@ -192,12 +195,16 @@ object ItalianStrings : AppStrings {
     override val bugDescription: String = "Descrivi il problema riscontrato..."
     override val save: String = "Salva"
     override val cancel: String = "Annulla"
+    override val close: String = "Chiudi"
     override val delete: String = "Elimina"
     override val confirmDeletePrompt: String = "Sei sicuro di voler eliminare questa prenotazione?"
     override val saving: String = "Salvataggio..."
     override val bookingTitle: String = "Prenotazione"
+    override val bookingDetails: String = "Dettagli Prenotazione"
     override val editBooking: String = "Modifica Prenotazione"
     override val newBooking: String = "Nuova Prenotazione"
+    override fun bookingReadOnlyHint(ownerName: String): String =
+        "Solo $ownerName può modificare o eliminare questa prenotazione."
     override val date: String = "Data"
     override val startTime: String = "Ora Inizio"
     override val endTime: String = "Ora Fine"
@@ -336,12 +343,16 @@ object EnglishStrings : AppStrings {
     override val bugDescription: String = "Describe the issue encountered..."
     override val save: String = "Save"
     override val cancel: String = "Cancel"
+    override val close: String = "Close"
     override val delete: String = "Delete"
     override val confirmDeletePrompt: String = "Are you sure you want to delete this booking?"
     override val saving: String = "Saving..."
     override val bookingTitle: String = "Booking"
+    override val bookingDetails: String = "Booking Details"
     override val editBooking: String = "Edit Booking"
     override val newBooking: String = "New Booking"
+    override fun bookingReadOnlyHint(ownerName: String): String =
+        "Only $ownerName can edit or delete this booking."
     override val date: String = "Date"
     override val startTime: String = "Start Time"
     override val endTime: String = "End Time"

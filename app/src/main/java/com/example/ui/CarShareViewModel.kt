@@ -641,8 +641,17 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
     fun deletePrenotazione(id: String, onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
-            val groupId = settings.value.groupId?.takeIf { it.isNotBlank() }
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
             if (groupId == null) {
+                onResult?.invoke(false)
+                return@launch
+            }
+            val activeUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
+                ?: currentSettings.allUsers.firstOrNull()
+                ?: currentSettings.user1Name
+            val existing = (_uiState.value as? UiState.Success)?.prenotazioni?.find { it.id == id }
+            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser)) {
                 onResult?.invoke(false)
                 return@launch
             }
@@ -667,8 +676,17 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         onResult: ((Boolean) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            val groupId = settings.value.groupId?.takeIf { it.isNotBlank() }
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
             if (groupId == null) {
+                onResult?.invoke(false)
+                return@launch
+            }
+            val activeUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
+                ?: currentSettings.allUsers.firstOrNull()
+                ?: currentSettings.user1Name
+            val existing = (_uiState.value as? UiState.Success)?.prenotazioni?.find { it.id == id }
+            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser)) {
                 onResult?.invoke(false)
                 return@launch
             }

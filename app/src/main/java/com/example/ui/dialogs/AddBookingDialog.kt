@@ -77,6 +77,15 @@ object BookingValidator {
     }
 }
 
+object BookingOwnership {
+    fun canModify(booking: Prenotazione, currentUser: String?): Boolean {
+        val normalizedUser = currentUser?.trim().orEmpty()
+        val normalizedOwner = booking.conducente.trim()
+        if (normalizedUser.isEmpty() || normalizedOwner.isEmpty()) return false
+        return normalizedOwner.equals(normalizedUser, ignoreCase = true)
+    }
+}
+
 @Composable
 fun AddBookingDialog(
     initialDate: LocalDate,
@@ -92,6 +101,8 @@ fun AddBookingDialog(
 ) {
     val tokens = LocalThemeTokens.current
     val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val resolvedCurrentUser = currentDeviceUser?.takeIf { it.isNotBlank() } ?: allUsers.firstOrNull() ?: user1Name
+    val isReadOnly = existingBooking != null && !BookingOwnership.canModify(existingBooking, resolvedCurrentUser)
 
     var dateStr by remember {
         mutableStateOf(existingBooking?.data ?: initialDate.format(dateFormatter))
@@ -135,13 +146,17 @@ fun AddBookingDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (existingBooking != null) strings.editBooking else strings.newBooking,
+                        text = when {
+                            isReadOnly -> strings.bookingDetails
+                            existingBooking != null -> strings.editBooking
+                            else -> strings.newBooking
+                        },
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = tokens.textPrimary
                     )
 
-                    if (existingBooking != null && onDelete != null) {
+                    if (existingBooking != null && onDelete != null && !isReadOnly) {
                         IconButton(onClick = {
                             VibrationHelper.click(context)
                             onDelete()
@@ -155,17 +170,38 @@ fun AddBookingDialog(
                     }
                 }
 
+                if (isReadOnly) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.primaryAccent.copy(alpha = 0.10f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = strings.bookingReadOnlyHint(existingBooking.conducente),
+                            fontSize = 12.sp,
+                            color = tokens.textSecondary
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Date input
                 OutlinedTextField(
                     value = dateStr,
                     onValueChange = {
-                        dateStr = it
-                        if (validationError == BookingValidationError.INVALID_DATE) {
-                            validationError = null
+                        if (!isReadOnly) {
+                            dateStr = it
+                            if (validationError == BookingValidationError.INVALID_DATE) {
+                                validationError = null
+                            }
                         }
                     },
+                    readOnly = isReadOnly,
+                    enabled = !isReadOnly,
                     label = { Text(strings.date) },
                     isError = validationError == BookingValidationError.INVALID_DATE,
                     modifier = Modifier.fillMaxWidth(),
@@ -193,7 +229,7 @@ fun AddBookingDialog(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, tokens.timelineTrackColor, RoundedCornerShape(12.dp))
-                            .clickable {
+                            .clickable(enabled = !isReadOnly) {
                                 VibrationHelper.click(context)
                                 showStartTimePicker = true
                             }
@@ -215,7 +251,7 @@ fun AddBookingDialog(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, tokens.timelineTrackColor, RoundedCornerShape(12.dp))
-                            .clickable {
+                            .clickable(enabled = !isReadOnly) {
                                 VibrationHelper.click(context)
                                 showEndTimePicker = true
                             }
@@ -265,7 +301,7 @@ fun AddBookingDialog(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (isSelected) tokens.primaryAccent.copy(alpha = 0.15f) else tokens.cardBackground)
                                     .border(1.dp, if (isSelected) tokens.primaryAccent else tokens.timelineTrackColor, RoundedCornerShape(12.dp))
-                                    .clickable {
+                                    .clickable(enabled = !isReadOnly && existingBooking == null) {
                                         VibrationHelper.click(context)
                                         driver = u
                                     }
@@ -295,7 +331,7 @@ fun AddBookingDialog(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (isSelected) tokens.primaryAccent.copy(alpha = 0.15f) else tokens.cardBackground)
                                     .border(1.dp, if (isSelected) tokens.primaryAccent else tokens.timelineTrackColor, RoundedCornerShape(12.dp))
-                                    .clickable {
+                                    .clickable(enabled = !isReadOnly && existingBooking == null) {
                                         VibrationHelper.click(context)
                                         driver = u
                                     }
@@ -318,7 +354,9 @@ fun AddBookingDialog(
                 // Notes input
                 OutlinedTextField(
                     value = notes,
-                    onValueChange = { notes = it },
+                    onValueChange = { if (!isReadOnly) notes = it },
+                    readOnly = isReadOnly,
+                    enabled = !isReadOnly,
                     label = { Text(strings.notes) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -332,35 +370,48 @@ fun AddBookingDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            VibrationHelper.click(context)
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(text = strings.cancel, color = tokens.textSecondary)
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Button(
-                        onClick = {
-                            val error = BookingValidator.validate(dateStr, startTime, endTime)
-                            if (error != null) {
-                                validationError = error
-                                VibrationHelper.tick(context)
-                            } else {
-                                validationError = null
-                                VibrationHelper.confirm(context)
-                                onSave(dateStr.trim(), startTime.trim(), endTime.trim(), driver, notes.trim())
+                    if (isReadOnly) {
+                        Button(
+                            onClick = {
+                                VibrationHelper.click(context)
                                 onDismiss()
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
-                    ) {
-                        Text(text = strings.save)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                        ) {
+                            Text(text = strings.close)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                VibrationHelper.click(context)
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(text = strings.cancel, color = tokens.textSecondary)
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Button(
+                            onClick = {
+                                val error = BookingValidator.validate(dateStr, startTime, endTime)
+                                if (error != null) {
+                                    validationError = error
+                                    VibrationHelper.tick(context)
+                                } else {
+                                    validationError = null
+                                    VibrationHelper.confirm(context)
+                                    onSave(dateStr.trim(), startTime.trim(), endTime.trim(), driver, notes.trim())
+                                    onDismiss()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                        ) {
+                            Text(text = strings.save)
+                        }
                     }
                 }
             }
