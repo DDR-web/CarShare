@@ -17,6 +17,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.example.data.Prenotazione
 import com.example.ui.util.AvailabilityHelper
+import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -330,6 +331,28 @@ object LocationService {
         }
     }
 
+    suspend fun resolveAddressForCoordinates(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        fallback: String,
+        homeLat: Double? = null,
+        homeLon: Double? = null,
+        homeAddressHint: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        try {
+            val address = reverseGeocode(context, lat, lon)
+            val fullText = address?.getAddressLine(0) ?: formatLocation(address, fallback)
+            if (isNearHome(lat, lon, fullText, homeLat, homeLon, homeAddressHint)) {
+                fallback
+            } else {
+                formatLocation(address, fallback)
+            }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun observeLiveDeviceLocation(context: Context): Flow<Location> = callbackFlow {
         val finePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -339,9 +362,12 @@ object LocationService {
             return@callbackFlow
         }
         val fusedClient = LocationServices.getFusedLocationProviderClient(context)
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
-            .setMinUpdateIntervalMillis(800L)
-            .setMaxUpdateDelayMillis(2500L)
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 500L)
+            .setMinUpdateIntervalMillis(250L)
+            .setMaxUpdateDelayMillis(0L)
+            .setMinUpdateDistanceMeters(0f)
+            .setGranularity(Granularity.GRANULARITY_FINE)
+            .setWaitForAccurateLocation(false)
             .build()
 
         val callback = object : LocationCallback() {

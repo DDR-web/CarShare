@@ -90,7 +90,7 @@ fun AirTagCompassCanvas(
 
     val animatedArrowAngle by animateFloatAsState(
         targetValue = continuousTargetAngle,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing),
         label = "airtagArrowRotation"
     )
 

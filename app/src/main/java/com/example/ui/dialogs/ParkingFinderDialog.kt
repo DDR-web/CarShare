@@ -6,7 +6,6 @@ import android.location.Location
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,13 +75,16 @@ import com.example.data.location.LocationService
 import com.example.data.location.ParkingFinderMath
 import com.example.ui.components.parking.AirTagCompassCanvas
 import com.example.ui.components.parking.ParkingOsmMapView
+import com.example.ui.components.parking.ParkingPinPickerMapView
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.util.VibrationHelper
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private enum class ParkingFinderTab {
     COMPASS,
@@ -91,11 +95,14 @@ private enum class ParkingFinderTab {
 @Composable
 fun ParkingFinderDialog(
     parkedLocation: ParkedLocation?,
+    homeLat: Double?,
+    homeLon: Double?,
+    homeAddressHint: String?,
     useSmartTag: Boolean,
     smartTagName: String,
     isSavingParking: Boolean,
     strings: AppStrings,
-    onParkHere: (note: String, onFinished: (Boolean) -> Unit) -> Unit,
+    onParkAt: (lat: Double, lon: Double, note: String, onFinished: (Boolean) -> Unit) -> Unit,
     onClearParking: (onFinished: (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -103,9 +110,16 @@ fun ParkingFinderDialog(
     val context = LocalContext.current
 
     var selectedTab by remember { mutableStateOf(ParkingFinderTab.COMPASS) }
-    var showParkForm by remember { mutableStateOf(false) }
+    var isPickingPin by remember { mutableStateOf(false) }
+    var isMapInteracting by remember { mutableStateOf(false) }
     var noteInput by remember(parkedLocation?.note) { mutableStateOf(parkedLocation?.note ?: "") }
     var statusError by remember { mutableStateOf<String?>(null) }
+
+    // Coordinates currently selected in the manual pin-picker
+    var pickedLat by remember { mutableDoubleStateOf(0.0) }
+    var pickedLon by remember { mutableDoubleStateOf(0.0) }
+    var hasPickedInitialCoords by remember { mutableStateOf(false) }
+    var pickedAddressPreview by remember { mutableStateOf("") }
 
     var hasLocationPerm by remember {
         mutableStateOf(
@@ -129,20 +143,42 @@ fun ParkingFinderDialog(
         btPermissionTrigger++
     }
 
-    // Live device GPS location while dialog is open
+    // High-frequency, zero-batching live GPS location while dialog is open
     var liveLocation by remember { mutableStateOf<Location?>(null) }
     LaunchedEffect(hasLocationPerm) {
         if (hasLocationPerm) {
             LocationService.observeLiveDeviceLocation(context).collect { loc ->
                 liveLocation = loc
+                // If user opened pin-picker before first GPS fix arrived, snap initial center automatically
+                if (isPickingPin && !hasPickedInitialCoords) {
+                    pickedLat = loc.latitude
+                    pickedLon = loc.longitude
+                    hasPickedInitialCoords = true
+                }
             }
         }
     }
 
-    // Live compass azimuth while dialog is open on Compass tab
+    // Debounced reverse-geocoding address preview while moving the pin in Pin-Picker mode
+    LaunchedEffect(isPickingPin, hasPickedInitialCoords, pickedLat, pickedLon) {
+        if (isPickingPin && hasPickedInitialCoords) {
+            delay(380L)
+            pickedAddressPreview = LocationService.resolveAddressForCoordinates(
+                context = context,
+                lat = pickedLat,
+                lon = pickedLon,
+                fallback = strings.defaultLocation,
+                homeLat = homeLat,
+                homeLon = homeLon,
+                homeAddressHint = homeAddressHint
+            )
+        }
+    }
+
+    // Live compass azimuth while dialog is open on Compass tab (and not in pin-picker mode)
     var deviceHeadingDeg by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(selectedTab, parkedLocation != null) {
-        if (selectedTab == ParkingFinderTab.COMPASS && parkedLocation != null) {
+    LaunchedEffect(selectedTab, parkedLocation != null, isPickingPin) {
+        if (!isPickingPin && selectedTab == ParkingFinderTab.COMPASS && parkedLocation != null) {
             CompassSensorHelper.observeDeviceHeadingDegrees(
                 context = context,
                 locationProvider = { liveLocation }
@@ -154,8 +190,8 @@ fun ParkingFinderDialog(
 
     // Live BLE Smart Tag RSSI radar while on Compass tab
     var bleReading by remember { mutableStateOf(BleTagReading()) }
-    LaunchedEffect(selectedTab, useSmartTag, smartTagName, btPermissionTrigger) {
-        if (selectedTab == ParkingFinderTab.COMPASS && (useSmartTag || smartTagName.isNotBlank())) {
+    LaunchedEffect(selectedTab, useSmartTag, smartTagName, btPermissionTrigger, isPickingPin) {
+        if (!isPickingPin && selectedTab == ParkingFinderTab.COMPASS && (useSmartTag || smartTagName.isNotBlank())) {
             LocationService.observeSmartTagRssi(context, smartTagName).collect { reading ->
                 bleReading = reading
             }
@@ -184,6 +220,21 @@ fun ParkingFinderDialog(
         } else null
     }
 
+    fun startPinPicker() {
+        statusError = null
+        val startLat = liveLocation?.latitude ?: parkedLocation?.lat ?: homeLat
+        val startLon = liveLocation?.longitude ?: parkedLocation?.lon ?: homeLon
+        if (startLat != null && startLon != null) {
+            pickedLat = startLat
+            pickedLon = startLon
+            hasPickedInitialCoords = true
+        } else {
+            hasPickedInitialCoords = false
+        }
+        pickedAddressPreview = ""
+        isPickingPin = true
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -199,7 +250,7 @@ fun ParkingFinderDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState(), enabled = !isMapInteracting)
                     .padding(horizontal = 20.dp, vertical = 20.dp)
             ) {
                 // Header
@@ -208,7 +259,7 @@ fun ParkingFinderDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -217,7 +268,7 @@ fun ParkingFinderDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.LocationOn,
+                                imageVector = if (isPickingPin) Icons.Default.LocalParking else Icons.Default.LocationOn,
                                 contentDescription = null,
                                 tint = tokens.primaryAccent,
                                 modifier = Modifier.size(22.dp)
@@ -226,12 +277,22 @@ fun ParkingFinderDialog(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = strings.parkingTitle,
+                                text = if (isPickingPin) strings.parkingPickPinTitle else strings.parkingTitle,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.textPrimary
                             )
-                            if (parkedLocation != null) {
+                            if (isPickingPin && hasPickedInitialCoords) {
+                                Text(
+                                    text = pickedAddressPreview.ifBlank {
+                                        String.format(Locale.US, "%.5f, %.5f", pickedLat, pickedLon)
+                                    },
+                                    fontSize = 13.sp,
+                                    color = tokens.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else if (!isPickingPin && parkedLocation != null) {
                                 Text(
                                     text = parkedLocation.address.ifBlank { strings.defaultLocation },
                                     fontSize = 13.sp,
@@ -245,7 +306,11 @@ fun ParkingFinderDialog(
 
                     IconButton(onClick = {
                         VibrationHelper.click(context)
-                        onDismiss()
+                        if (isPickingPin) {
+                            isPickingPin = false
+                        } else {
+                            onDismiss()
+                        }
                     }) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -255,267 +320,79 @@ fun ParkingFinderDialog(
                     }
                 }
 
-                // Metadata strip (who parked + timestamp + optional parking note)
-                if (parkedLocation != null) {
-                    val timeText = formatParkedTimestamp(parkedLocation.parkedAt)
-                    if (parkedLocation.parkedBy.isNotBlank() || timeText.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = strings.parkedByLabel(
-                                parkedLocation.parkedBy.ifBlank { "—" },
-                                timeText
-                            ),
-                            fontSize = 12.sp,
-                            color = tokens.textSecondary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    if (parkedLocation.note.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(tokens.primaryAccent.copy(alpha = 0.10f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Notes,
-                                contentDescription = null,
-                                tint = tokens.primaryAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = parkedLocation.note,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = tokens.textPrimary
-                            )
-                        }
-                    }
-
+                if (isPickingPin) {
+                    // INTERACTIVE PIN-PICKER MODE: Preview & manually adjust exact car position on map
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Segmented 2-Tab Switcher (Compass | Map)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(tokens.timelineTrackColor.copy(alpha = if (tokens.isDark) 0.55f else 0.7f))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        ParkingTabButton(
-                            selected = selectedTab == ParkingFinderTab.COMPASS,
-                            icon = Icons.Default.Explore,
-                            label = strings.parkingTabCompass,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                VibrationHelper.click(context)
-                                selectedTab = ParkingFinderTab.COMPASS
-                            }
+                    if (!hasPickedInitialCoords) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(tokens.timelineTrackColor.copy(alpha = 0.35f)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = tokens.primaryAccent,
+                                strokeWidth = 3.dp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = strings.parkingWaitingGps,
+                                fontSize = 14.sp,
+                                color = tokens.textSecondary
+                            )
+                        }
+                    } else {
+                        ParkingPinPickerMapView(
+                            initialLat = pickedLat,
+                            initialLon = pickedLon,
+                            userLocation = liveLocation,
+                            hintText = strings.parkingPickPinHint,
+                            recenterContentDescription = strings.parkingMyLocation,
+                            onCenterChanged = { lat, lon ->
+                                pickedLat = lat
+                                pickedLon = lon
+                            },
+                            onMapTouchChanged = { isMapInteracting = it }
                         )
-                        ParkingTabButton(
-                            selected = selectedTab == ParkingFinderTab.MAP,
-                            icon = Icons.Default.Map,
-                            label = strings.parkingTabMap,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                VibrationHelper.click(context)
-                                selectedTab = ParkingFinderTab.MAP
-                            }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = noteInput,
+                        onValueChange = { noteInput = it.take(120) },
+                        label = { Text(strings.parkingNoteLabel) },
+                        placeholder = { Text(strings.parkingNotePlaceholder) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        singleLine = true
+                    )
+
+                    if (statusError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = statusError.orEmpty(),
+                            fontSize = 12.sp,
+                            color = tokens.statusRed
                         )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Main Tab Content
-                    when (selectedTab) {
-                        ParkingFinderTab.COMPASS -> {
-                            if (!hasLocationPerm) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = strings.parkingWaitingGps,
-                                        fontSize = 14.sp,
-                                        color = tokens.textSecondary,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Button(
-                                        onClick = {
-                                            locationPermLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                                )
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
-                                    ) {
-                                        Text(strings.parkingGrantLocationPermission)
-                                    }
-                                }
-                            } else {
-                                AirTagCompassCanvas(
-                                    distanceMeters = distanceMeters,
-                                    relativeAngleDeg = relativeAngleDeg,
-                                    gpsAccuracyMeters = liveLocation?.accuracy,
-                                    strings = strings
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Smart Tag BLE Radar + External Native Tag App Shortcuts
-                            SmartTagRadarCard(
-                                bleReading = bleReading,
-                                smartTagEnabled = useSmartTag || smartTagName.isNotBlank(),
-                                installedTagApps = installedTagApps,
-                                strings = strings,
-                                onRequestBtPermission = {
-                                    val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        arrayOf(
-                                            Manifest.permission.BLUETOOTH_SCAN,
-                                            Manifest.permission.BLUETOOTH_CONNECT
-                                        )
-                                    } else {
-                                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-                                    }
-                                    btPermLauncher.launch(perms)
-                                },
-                                onOpenTagApp = { pkg ->
-                                    VibrationHelper.click(context)
-                                    CompassSensorHelper.launchTagApp(context, pkg)
-                                }
-                            )
-                        }
-
-                        ParkingFinderTab.MAP -> {
-                            ParkingOsmMapView(
-                                parkedLocation = parkedLocation,
-                                userLocation = liveLocation,
-                                strings = strings
-                            )
-                        }
-                    }
-                } else {
-                    // Empty State: No parked location saved yet
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(tokens.timelineTrackColor.copy(alpha = if (tokens.isDark) 0.35f else 0.45f))
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(tokens.primaryAccent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalParking,
-                                contentDescription = null,
-                                tint = tokens.primaryAccent,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = strings.parkingNoSpotTitle,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tokens.textPrimary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = strings.parkingNoSpotSubtitle,
-                            fontSize = 13.sp,
-                            color = tokens.textSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                // Inline Note Input when user taps "Park here"
-                AnimatedVisibility(visible = showParkForm) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = noteInput,
-                            onValueChange = { noteInput = it.take(120) },
-                            label = { Text(strings.parkingNoteLabel) },
-                            placeholder = { Text(strings.parkingNotePlaceholder) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            singleLine = true
-                        )
-                    }
-                }
-
-                if (statusError != null) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = statusError.orEmpty(),
-                        fontSize = 12.sp,
-                        color = tokens.statusRed
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Bottom Action Bar ("Park here" + optional "At Garage")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (parkedLocation != null && !showParkForm) {
                         OutlinedButton(
                             onClick = {
                                 VibrationHelper.click(context)
-                                statusError = null
-                                onClearParking { success ->
-                                    if (success) {
-                                        VibrationHelper.confirm(context)
-                                    }
-                                }
-                            },
-                            enabled = !isSavingParking,
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Home,
-                                contentDescription = null,
-                                tint = tokens.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.parkingMarkAtHome,
-                                color = tokens.textSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    } else if (showParkForm) {
-                        OutlinedButton(
-                            onClick = {
-                                VibrationHelper.click(context)
-                                showParkForm = false
+                                isPickingPin = false
                                 statusError = null
                             },
                             enabled = !isSavingParking,
@@ -527,48 +404,304 @@ fun ParkingFinderDialog(
                                 fontSize = 13.sp
                             )
                         }
-                    }
 
-                    Button(
-                        onClick = {
-                            VibrationHelper.click(context)
-                            statusError = null
-                            if (!hasLocationPerm) {
-                                locationPermLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                                return@Button
-                            }
-                            if (!showParkForm) {
-                                showParkForm = true
-                            } else {
-                                onParkHere(noteInput) { success ->
+                        Button(
+                            onClick = {
+                                VibrationHelper.click(context)
+                                statusError = null
+                                if (!hasPickedInitialCoords) {
+                                    statusError = strings.parkingSaveError
+                                    return@Button
+                                }
+                                onParkAt(pickedLat, pickedLon, noteInput) { success ->
                                     if (success) {
                                         VibrationHelper.confirm(context)
-                                        showParkForm = false
+                                        isPickingPin = false
                                     } else {
                                         statusError = strings.parkingSaveError
                                     }
                                 }
+                            },
+                            enabled = !isSavingParking && hasPickedInitialCoords,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                        ) {
+                            if (isSavingParking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.2.dp,
+                                    color = if (tokens.isDark) Color.Black else Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(strings.saving, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.parkingConfirmPin,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
-                        },
-                        enabled = !isSavingParking,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
-                    ) {
-                        if (isSavingParking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.2.dp,
-                                color = if (tokens.isDark) Color.Black else Color.White
+                        }
+                    }
+                } else {
+                    // NORMAL VIEW MODE (Compass Tab / Map Tab / Empty State)
+                    if (parkedLocation != null) {
+                        val timeText = formatParkedTimestamp(parkedLocation.parkedAt)
+                        if (parkedLocation.parkedBy.isNotBlank() || timeText.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = strings.parkedByLabel(
+                                    parkedLocation.parkedBy.ifBlank { "—" },
+                                    timeText
+                                ),
+                                fontSize = 12.sp,
+                                color = tokens.textSecondary,
+                                fontWeight = FontWeight.Medium
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.saving, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        } else {
+                        }
+
+                        if (parkedLocation.note.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(tokens.primaryAccent.copy(alpha = 0.10f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Notes,
+                                    contentDescription = null,
+                                    tint = tokens.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = parkedLocation.note,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.textPrimary
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Segmented 2-Tab Switcher (Compass | Map)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(tokens.timelineTrackColor.copy(alpha = if (tokens.isDark) 0.55f else 0.7f))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            ParkingTabButton(
+                                selected = selectedTab == ParkingFinderTab.COMPASS,
+                                icon = Icons.Default.Explore,
+                                label = strings.parkingTabCompass,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    VibrationHelper.click(context)
+                                    selectedTab = ParkingFinderTab.COMPASS
+                                }
+                            )
+                            ParkingTabButton(
+                                selected = selectedTab == ParkingFinderTab.MAP,
+                                icon = Icons.Default.Map,
+                                label = strings.parkingTabMap,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    VibrationHelper.click(context)
+                                    selectedTab = ParkingFinderTab.MAP
+                                }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        when (selectedTab) {
+                            ParkingFinderTab.COMPASS -> {
+                                if (!hasLocationPerm) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = strings.parkingWaitingGps,
+                                            fontSize = 14.sp,
+                                            color = tokens.textSecondary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                locationPermLauncher.launch(
+                                                    arrayOf(
+                                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                                    )
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                                        ) {
+                                            Text(strings.parkingGrantLocationPermission)
+                                        }
+                                    }
+                                } else {
+                                    AirTagCompassCanvas(
+                                        distanceMeters = distanceMeters,
+                                        relativeAngleDeg = relativeAngleDeg,
+                                        gpsAccuracyMeters = liveLocation?.accuracy,
+                                        strings = strings
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                SmartTagRadarCard(
+                                    bleReading = bleReading,
+                                    smartTagEnabled = useSmartTag || smartTagName.isNotBlank(),
+                                    installedTagApps = installedTagApps,
+                                    strings = strings,
+                                    onRequestBtPermission = {
+                                        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            arrayOf(
+                                                Manifest.permission.BLUETOOTH_SCAN,
+                                                Manifest.permission.BLUETOOTH_CONNECT
+                                            )
+                                        } else {
+                                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        }
+                                        btPermLauncher.launch(perms)
+                                    },
+                                    onOpenTagApp = { pkg ->
+                                        VibrationHelper.click(context)
+                                        CompassSensorHelper.launchTagApp(context, pkg)
+                                    }
+                                )
+                            }
+
+                            ParkingFinderTab.MAP -> {
+                                ParkingOsmMapView(
+                                    parkedLocation = parkedLocation,
+                                    userLocation = liveLocation,
+                                    strings = strings,
+                                    onMapTouchChanged = { isMapInteracting = it }
+                                )
+                            }
+                        }
+                    } else {
+                        // Empty State
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(tokens.timelineTrackColor.copy(alpha = if (tokens.isDark) 0.35f else 0.45f))
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.primaryAccent.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalParking,
+                                    contentDescription = null,
+                                    tint = tokens.primaryAccent,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = strings.parkingNoSpotTitle,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = strings.parkingNoSpotSubtitle,
+                                fontSize = 13.sp,
+                                color = tokens.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Bottom Action Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (parkedLocation != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    VibrationHelper.click(context)
+                                    statusError = null
+                                    onClearParking { success ->
+                                        if (success) {
+                                            VibrationHelper.confirm(context)
+                                        }
+                                    }
+                                },
+                                enabled = !isSavingParking,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = tokens.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.parkingMarkAtHome,
+                                    color = tokens.textSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                VibrationHelper.click(context)
+                                if (!hasLocationPerm) {
+                                    locationPermLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                    return@Button
+                                }
+                                startPinPicker()
+                            },
+                            enabled = !isSavingParking,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.LocalParking,
                                 contentDescription = null,
@@ -576,7 +709,7 @@ fun ParkingFinderDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (showParkForm) strings.save else strings.parkHereAction,
+                                text = strings.parkHereAction,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -703,7 +836,6 @@ private fun SmartTagRadarCard(
                     Text("BT", fontSize = 12.sp, color = tokens.primaryAccent)
                 }
             } else {
-                // 4-bar live BLE signal strength meter
                 val activeBars = when (band) {
                     BleProximityBand.VERY_CLOSE -> 4
                     BleProximityBand.CLOSE -> 3
@@ -731,7 +863,6 @@ private fun SmartTagRadarCard(
             }
         }
 
-        // Quick launch buttons for native Smart Tag apps (SmartThings / Find My Device / Tile) if installed
         if (installedTagApps.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             FlowRow(

@@ -508,6 +508,67 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun saveParkedLocationAt(
+        lat: Double,
+        lon: Double,
+        note: String,
+        onFinished: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
+            if (groupId == null) {
+                onFinished(false)
+                return@launch
+            }
+            val strings = AppStrings.forLanguage(currentSettings.language)
+            val effectiveUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
+                ?: currentSettings.allUsers.firstOrNull()
+                ?: currentSettings.user1Name
+            _isSavingParking.value = true
+            try {
+                val safeLat = lat.coerceIn(-90.0, 90.0)
+                val safeLon = lon.coerceIn(-180.0, 180.0)
+                val address = LocationService.resolveAddressForCoordinates(
+                    context = getApplication(),
+                    lat = safeLat,
+                    lon = safeLon,
+                    fallback = strings.defaultLocation,
+                    homeLat = currentSettings.homeLat,
+                    homeLon = currentSettings.homeLon,
+                    homeAddressHint = currentSettings.homeAddressHint
+                )
+                val nowMs = System.currentTimeMillis()
+                val cleanedNote = note.trim().take(120)
+                repository.updateParkedLocation(
+                    groupId = groupId,
+                    lat = safeLat,
+                    lon = safeLon,
+                    address = address,
+                    note = cleanedNote,
+                    parkedBy = effectiveUser,
+                    parkedAt = nowMs
+                )
+                _currentLocation.value = address
+                latestSharedLocation = address
+                _parkedLocation.value = ParkedLocation(
+                    lat = safeLat,
+                    lon = safeLon,
+                    address = address,
+                    note = cleanedNote,
+                    parkedBy = effectiveUser,
+                    parkedAt = nowMs
+                )
+                onFinished(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onFinished(false)
+            } finally {
+                _isSavingParking.value = false
+            }
+        }
+    }
+
     fun saveCurrentLocationAsParking(note: String, onFinished: (Boolean) -> Unit) {
         viewModelScope.launch {
             val currentSettings = settings.value

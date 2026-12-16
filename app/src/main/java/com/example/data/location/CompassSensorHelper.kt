@@ -73,7 +73,7 @@ object CompassSensorHelper {
             val next = if (prev == null) {
                 trueHeading
             } else {
-                ParkingFinderMath.smoothAngleDegrees(prev, trueHeading, alpha = 0.24f)
+                ParkingFinderMath.smoothAngleDegrees(prev, trueHeading, alpha = 0.35f)
             }
             smoothedHeading = next
             trySend(next)
@@ -113,10 +113,10 @@ object CompassSensorHelper {
         }
 
         if (rotationVector != null) {
-            sensorManager.registerListener(listener, rotationVector, SensorManager.SENSOR_DELAY_UI)
+            sensorManager.registerListener(listener, rotationVector, SensorManager.SENSOR_DELAY_GAME)
         } else if (accelerometer != null && magnetometer != null) {
-            sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-            sensorManager.registerListener(listener, magnetometer, SensorManager.SENSOR_DELAY_UI)
+            sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_GAME)
+            sensorManager.registerListener(listener, magnetometer, SensorManager.SENSOR_DELAY_GAME)
         }
 
         awaitClose {

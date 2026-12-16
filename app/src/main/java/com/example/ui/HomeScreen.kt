@@ -375,12 +375,15 @@ fun HomeScreen(
             if (showParkingDialog) {
                 ParkingFinderDialog(
                     parkedLocation = parkedLocation,
+                    homeLat = settings.homeLat,
+                    homeLon = settings.homeLon,
+                    homeAddressHint = settings.homeAddressHint,
                     useSmartTag = settings.useSmartTag,
                     smartTagName = settings.smartTagName,
                     isSavingParking = isSavingParking,
                     strings = strings,
-                    onParkHere = { note, onFinished ->
-                        viewModel.saveCurrentLocationAsParking(note) { success ->
+                    onParkAt = { lat, lon, note, onFinished ->
+                        viewModel.saveParkedLocationAt(lat, lon, note) { success ->
                             onFinished(success)
                             if (success) {
                                 saveConfirmationMessage = strings.parkingSaved

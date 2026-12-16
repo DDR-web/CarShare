@@ -177,6 +177,10 @@ interface AppStrings {
     val parkingBleOff: String
     val parkingBleGrantPermission: String
     val parkingOpenTagApp: String
+    val parkingPickPinTitle: String
+    val parkingPickPinHint: String
+    val parkingMyLocation: String
+    val parkingConfirmPin: String
     fun parkedByLabel(name: String, timeText: String): String
 
     fun newBookingText(who: String, date: String, startTime: String, endTime: String): String
@@ -364,6 +368,10 @@ object ItalianStrings : AppStrings {
     override val parkingBleOff: String = "Bluetooth spento"
     override val parkingBleGrantPermission: String = "Attiva scansione Bluetooth"
     override val parkingOpenTagApp: String = "Apri"
+    override val parkingPickPinTitle: String = "Posiziona il parcheggio"
+    override val parkingPickPinHint: String = "Sposta e zooma per centrare il punto esatto"
+    override val parkingMyLocation: String = "Mia posizione"
+    override val parkingConfirmPin: String = "Salva parcheggio"
     override fun parkedByLabel(name: String, timeText: String): String =
         if (timeText.isNotBlank()) "Parcheggiata da $name · $timeText" else "Parcheggiata da $name"
 
@@ -547,6 +555,10 @@ object EnglishStrings : AppStrings {
     override val parkingBleOff: String = "Bluetooth is off"
     override val parkingBleGrantPermission: String = "Enable Bluetooth scan"
     override val parkingOpenTagApp: String = "Open"
+    override val parkingPickPinTitle: String = "Adjust parking spot"
+    override val parkingPickPinHint: String = "Drag & zoom map to pinpoint the exact spot"
+    override val parkingMyLocation: String = "My location"
+    override val parkingConfirmPin: String = "Save spot"
     override fun parkedByLabel(name: String, timeText: String): String =
         if (timeText.isNotBlank()) "Parked by $name · $timeText" else "Parked by $name"
 
