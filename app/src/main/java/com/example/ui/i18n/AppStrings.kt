@@ -144,6 +144,41 @@ interface AppStrings {
     val statsNoData: String
     fun statsBookingsCount(count: Int): String
 
+    // Parking & Find My Car
+    val parkingTitle: String
+    val parkingTabCompass: String
+    val parkingTabMap: String
+    val parkHereAction: String
+    val parkingNoteLabel: String
+    val parkingNotePlaceholder: String
+    val parkingSaved: String
+    val parkingCleared: String
+    val parkingSaveError: String
+    val parkingMarkAtHome: String
+    val parkingNoSpotTitle: String
+    val parkingNoSpotSubtitle: String
+    val parkingWaitingGps: String
+    val parkingGrantLocationPermission: String
+    val parkingCenterOnCar: String
+    val parkingOpenGoogleMaps: String
+    val parkingDirectionAhead: String
+    val parkingDirectionSlightRight: String
+    val parkingDirectionRight: String
+    val parkingDirectionSlightLeft: String
+    val parkingDirectionLeft: String
+    val parkingDirectionBehind: String
+    val parkingGpsAccuracyPrefix: String
+    val parkingSmartTagRadarTitle: String
+    val parkingBleVeryClose: String
+    val parkingBleClose: String
+    val parkingBleNearby: String
+    val parkingBleFar: String
+    val parkingBleSearching: String
+    val parkingBleOff: String
+    val parkingBleGrantPermission: String
+    val parkingOpenTagApp: String
+    fun parkedByLabel(name: String, timeText: String): String
+
     fun newBookingText(who: String, date: String, startTime: String, endTime: String): String
     fun greeting(userName: String): String
     fun greeting(user1: String, user2: String): String = greeting(user1)
@@ -297,6 +332,41 @@ object ItalianStrings : AppStrings {
     override val statsNoData: String = "Nessuna prenotazione registrata in questo periodo."
     override fun statsBookingsCount(count: Int): String = if (count == 1) "1 prenotazione" else "$count prenotazioni"
 
+    override val parkingTitle: String = "Trova Auto"
+    override val parkingTabCompass: String = "Bussola"
+    override val parkingTabMap: String = "Mappa"
+    override val parkHereAction: String = "Parcheggia qui"
+    override val parkingNoteLabel: String = "Nota parcheggio (opzionale)"
+    override val parkingNotePlaceholder: String = "Es. Piano -2, colonna B4, lato farmacia"
+    override val parkingSaved: String = "Posizione parcheggio salvata!"
+    override val parkingCleared: String = "Auto segnata al Garage di Casa"
+    override val parkingSaveError: String = "Impossibile rilevare la posizione GPS"
+    override val parkingMarkAtHome: String = "Al Garage"
+    override val parkingNoSpotTitle: String = "Nessun parcheggio salvato"
+    override val parkingNoSpotSubtitle: String = "Tocca \"Parcheggia qui\" quando scendi dall'auto per salvare la posizione esatta per tutto il gruppo."
+    override val parkingWaitingGps: String = "Acquisizione segnale GPS..."
+    override val parkingGrantLocationPermission: String = "Consenti posizione GPS"
+    override val parkingCenterOnCar: String = "Centra sull'auto"
+    override val parkingOpenGoogleMaps: String = "Naviga su Google Maps"
+    override val parkingDirectionAhead: String = "Dritto davanti a te"
+    override val parkingDirectionSlightRight: String = "Leggermente a destra"
+    override val parkingDirectionRight: String = "Gira a destra"
+    override val parkingDirectionSlightLeft: String = "Leggermente a sinistra"
+    override val parkingDirectionLeft: String = "Gira a sinistra"
+    override val parkingDirectionBehind: String = "Alle tue spalle"
+    override val parkingGpsAccuracyPrefix: String = "Precisione GPS"
+    override val parkingSmartTagRadarTitle: String = "Radar Smart Tag (Bluetooth)"
+    override val parkingBleVeryClose: String = "Vicinissimo (< 3 m)"
+    override val parkingBleClose: String = "Vicino (~5–10 m)"
+    override val parkingBleNearby: String = "Rilevato (~15 m)"
+    override val parkingBleFar: String = "Segnale debole"
+    override val parkingBleSearching: String = "In ascolto segnale tag..."
+    override val parkingBleOff: String = "Bluetooth spento"
+    override val parkingBleGrantPermission: String = "Attiva scansione Bluetooth"
+    override val parkingOpenTagApp: String = "Apri"
+    override fun parkedByLabel(name: String, timeText: String): String =
+        if (timeText.isNotBlank()) "Parcheggiata da $name · $timeText" else "Parcheggiata da $name"
+
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who ha prenotato l'auto per il $date dalle $startTime alle $endTime"
 
@@ -444,6 +514,41 @@ object EnglishStrings : AppStrings {
     override val statsTotalBookings: String = "Bookings"
     override val statsNoData: String = "No bookings recorded in this period."
     override fun statsBookingsCount(count: Int): String = if (count == 1) "1 booking" else "$count bookings"
+
+    override val parkingTitle: String = "Find My Car"
+    override val parkingTabCompass: String = "Compass"
+    override val parkingTabMap: String = "Map"
+    override val parkHereAction: String = "Park here"
+    override val parkingNoteLabel: String = "Parking note (optional)"
+    override val parkingNotePlaceholder: String = "E.g. Level -2, pillar B4, near pharmacy"
+    override val parkingSaved: String = "Parking spot saved!"
+    override val parkingCleared: String = "Car marked at Home Garage"
+    override val parkingSaveError: String = "Could not acquire GPS location"
+    override val parkingMarkAtHome: String = "At Garage"
+    override val parkingNoSpotTitle: String = "No parking spot saved"
+    override val parkingNoSpotSubtitle: String = "Tap \"Park here\" when you leave the car to save the exact location for everyone in your group."
+    override val parkingWaitingGps: String = "Acquiring GPS fix..."
+    override val parkingGrantLocationPermission: String = "Allow GPS location"
+    override val parkingCenterOnCar: String = "Center on car"
+    override val parkingOpenGoogleMaps: String = "Navigate in Google Maps"
+    override val parkingDirectionAhead: String = "Straight ahead"
+    override val parkingDirectionSlightRight: String = "Slightly to your right"
+    override val parkingDirectionRight: String = "To your right"
+    override val parkingDirectionSlightLeft: String = "Slightly to your left"
+    override val parkingDirectionLeft: String = "To your left"
+    override val parkingDirectionBehind: String = "Behind you"
+    override val parkingGpsAccuracyPrefix: String = "GPS accuracy"
+    override val parkingSmartTagRadarTitle: String = "Smart Tag Radar (Bluetooth)"
+    override val parkingBleVeryClose: String = "Very close (< 3 m)"
+    override val parkingBleClose: String = "Close (~5–10 m)"
+    override val parkingBleNearby: String = "Detected (~15 m)"
+    override val parkingBleFar: String = "Weak signal"
+    override val parkingBleSearching: String = "Listening for tag signal..."
+    override val parkingBleOff: String = "Bluetooth is off"
+    override val parkingBleGrantPermission: String = "Enable Bluetooth scan"
+    override val parkingOpenTagApp: String = "Open"
+    override fun parkedByLabel(name: String, timeText: String): String =
+        if (timeText.isNotBlank()) "Parked by $name · $timeText" else "Parked by $name"
 
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who booked the car on $date from $startTime to $endTime"

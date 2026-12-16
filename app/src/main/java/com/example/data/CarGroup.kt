@@ -3,6 +3,15 @@ package com.example.data
 import com.example.data.vehicle.PropulsionType
 import java.security.SecureRandom
 
+data class ParkedLocation(
+    val lat: Double,
+    val lon: Double,
+    val address: String,
+    val note: String = "",
+    val parkedBy: String = "",
+    val parkedAt: Long? = null
+)
+
 data class CarGroup(
     val groupId: String,
     val inviteCode: String,
@@ -14,8 +23,27 @@ data class CarGroup(
     val propulsionType: PropulsionType = PropulsionType.FUEL,
     val homeLat: Double? = null,
     val homeLon: Double? = null,
-    val homeAddressHint: String? = null
-)
+    val homeAddressHint: String? = null,
+    val parkedLat: Double? = null,
+    val parkedLon: Double? = null,
+    val parkedNote: String = "",
+    val parkedBy: String = "",
+    val parkedAt: Long? = null
+) {
+    fun toParkedLocation(): ParkedLocation? {
+        val lat = parkedLat ?: return null
+        val lon = parkedLon ?: return null
+        if (lat.isNaN() || lon.isNaN()) return null
+        return ParkedLocation(
+            lat = lat,
+            lon = lon,
+            address = carLocation,
+            note = parkedNote,
+            parkedBy = parkedBy,
+            parkedAt = parkedAt
+        )
+    }
+}
 
 object InviteCodeHelper {
     private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

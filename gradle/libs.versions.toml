@@ -17,6 +17,7 @@ lifecycleViewmodelNav3 = "2.10.0"
 playServicesLocation = "21.3.0"
 playServicesCodeScanner = "16.1.0"
 zxingCore = "3.5.4"
+osmdroid = "6.1.20"
 firebaseBom = "35.2.0"
 googleServices = "4.6.0"
 firebaseCrashlyticsPlugin = "3.0.8"
@@ -46,6 +47,7 @@ kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-cor
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
+osmdroid-android = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }

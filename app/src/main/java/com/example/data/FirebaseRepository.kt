@@ -270,6 +270,52 @@ class FirebaseRepository(
             .await()
     }
 
+    suspend fun updateParkedLocation(
+        groupId: String,
+        lat: Double,
+        lon: Double,
+        address: String,
+        note: String,
+        parkedBy: String,
+        parkedAt: Long
+    ) {
+        ensureSignedIn()
+        val safeLat = lat.coerceIn(-90.0, 90.0)
+        val safeLon = lon.coerceIn(-180.0, 180.0)
+        db.collection(COLLECTION_GROUPS)
+            .document(groupId)
+            .update(
+                mapOf(
+                    "carLocation" to address.trim().take(200),
+                    "parkedLat" to safeLat,
+                    "parkedLon" to safeLon,
+                    "parkedNote" to note.trim().take(120),
+                    "parkedBy" to parkedBy.trim().take(80),
+                    "parkedAt" to parkedAt.coerceAtLeast(0L),
+                    "updatedAt" to Timestamp.now()
+                )
+            )
+            .await()
+    }
+
+    suspend fun clearParkedLocation(groupId: String, defaultAddress: String) {
+        ensureSignedIn()
+        db.collection(COLLECTION_GROUPS)
+            .document(groupId)
+            .update(
+                mapOf(
+                    "carLocation" to defaultAddress.trim().take(200),
+                    "parkedLat" to null,
+                    "parkedLon" to null,
+                    "parkedNote" to null,
+                    "parkedBy" to null,
+                    "parkedAt" to null,
+                    "updatedAt" to Timestamp.now()
+                )
+            )
+            .await()
+    }
+
     suspend fun updateGroupConfig(
         groupId: String,
         users: List<String>,
@@ -350,6 +396,11 @@ class FirebaseRepository(
             val homeLat = getDouble("homeLat")
             val homeLon = getDouble("homeLon")
             val homeAddressHint = getString("homeAddressHint")
+            val parkedLat = getDouble("parkedLat")
+            val parkedLon = getDouble("parkedLon")
+            val parkedNote = getString("parkedNote") ?: ""
+            val parkedBy = getString("parkedBy") ?: ""
+            val parkedAt = getLong("parkedAt")
             return CarGroup(
                 groupId = id,
                 inviteCode = inviteCode,
@@ -361,7 +412,12 @@ class FirebaseRepository(
                 propulsionType = propulsion,
                 homeLat = homeLat,
                 homeLon = homeLon,
-                homeAddressHint = homeAddressHint
+                homeAddressHint = homeAddressHint,
+                parkedLat = parkedLat,
+                parkedLon = parkedLon,
+                parkedNote = parkedNote,
+                parkedBy = parkedBy,
+                parkedAt = parkedAt
             )
         }
 

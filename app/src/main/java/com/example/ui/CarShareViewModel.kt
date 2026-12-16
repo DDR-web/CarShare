@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.CarGroup
 import com.example.data.DriverProfile
+import com.example.data.ParkedLocation
 import com.example.data.FirebaseConfig
 import com.example.data.FirebaseRepository
 import com.example.data.FirebaseRuntimeManager
@@ -60,6 +61,12 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         AppStrings.forLanguage(settings.value.language).defaultLocation
     )
     val currentLocation: StateFlow<String> = _currentLocation.asStateFlow()
+
+    private val _parkedLocation = MutableStateFlow<ParkedLocation?>(null)
+    val parkedLocation: StateFlow<ParkedLocation?> = _parkedLocation.asStateFlow()
+
+    private val _isSavingParking = MutableStateFlow(false)
+    val isSavingParking: StateFlow<Boolean> = _isSavingParking.asStateFlow()
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -212,6 +219,11 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
     private fun applyRemoteGroupState(group: CarGroup) {
         _fuelLevel.value = group.fuelLevel
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
+        val parked = group.toParkedLocation()
+        _parkedLocation.value = parked
+        if (parked != null && parked.address.isNotBlank()) {
+            _currentLocation.value = parked.address
+        }
         val current = settings.value
         val changed = current.allUsers != group.users ||
             current.carModelId != group.carModelId ||
@@ -436,31 +448,143 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
         when (action) {
             LocationAction.USE_DEFAULT_GARAGE -> {
-                _currentLocation.value = strings.defaultLocation
+                val saved = _parkedLocation.value
+                _currentLocation.value = saved?.address?.takeIf { it.isNotBlank() } ?: strings.defaultLocation
             }
             LocationAction.READ_SHARED_LOCATION -> {
-                val shared = latestSharedLocation ?: try {
-                    repository.getGroupOnce(groupId)?.carLocation?.takeIf { it.isNotBlank() }
-                } catch (_: Exception) {
-                    null
-                }
+                val shared = _parkedLocation.value?.address?.takeIf { it.isNotBlank() }
+                    ?: latestSharedLocation
+                    ?: try {
+                        repository.getGroupOnce(groupId)?.carLocation?.takeIf { it.isNotBlank() }
+                    } catch (_: Exception) {
+                        null
+                    }
                 _currentLocation.value = if (!shared.isNullOrBlank()) shared else strings.defaultLocation
             }
             LocationAction.UPDATE_FROM_DEVICE_GPS -> {
-                val loc = LocationService.resolveCurrentLocation(
+                val resolved = LocationService.resolveHighAccuracyLocation(
                     context = getApplication(),
                     fallback = strings.defaultLocation,
                     homeLat = currentSettings.homeLat,
                     homeLon = currentSettings.homeLon,
                     homeAddressHint = currentSettings.homeAddressHint
                 )
-                _currentLocation.value = loc
-                latestSharedLocation = loc
-                try {
-                    repository.updateCarLocation(groupId, loc)
-                } catch (e: Exception) {
-                    recordNonFatal(e)
+                if (resolved != null) {
+                    _currentLocation.value = resolved.address
+                    latestSharedLocation = resolved.address
+                    try {
+                        if (currentSettings.useSmartTag && isTagDetected) {
+                            val prev = _parkedLocation.value
+                            val keepNote = if (prev != null && LocationService.haversineMeters(
+                                    prev.lat, prev.lon, resolved.lat, resolved.lon
+                                ) <= 50.0
+                            ) prev.note else ""
+                            val nowMs = System.currentTimeMillis()
+                            repository.updateParkedLocation(
+                                groupId = groupId,
+                                lat = resolved.lat,
+                                lon = resolved.lon,
+                                address = resolved.address,
+                                note = keepNote,
+                                parkedBy = effectiveDeviceUser,
+                                parkedAt = nowMs
+                            )
+                            _parkedLocation.value = ParkedLocation(
+                                lat = resolved.lat,
+                                lon = resolved.lon,
+                                address = resolved.address,
+                                note = keepNote,
+                                parkedBy = effectiveDeviceUser,
+                                parkedAt = nowMs
+                            )
+                        } else {
+                            repository.updateCarLocation(groupId, resolved.address)
+                        }
+                    } catch (e: Exception) {
+                        recordNonFatal(e)
+                    }
                 }
+            }
+        }
+    }
+
+    fun saveCurrentLocationAsParking(note: String, onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
+            if (groupId == null) {
+                onFinished(false)
+                return@launch
+            }
+            val strings = AppStrings.forLanguage(currentSettings.language)
+            val effectiveUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
+                ?: currentSettings.allUsers.firstOrNull()
+                ?: currentSettings.user1Name
+            _isSavingParking.value = true
+            try {
+                val resolved = LocationService.resolveHighAccuracyLocation(
+                    context = getApplication(),
+                    fallback = strings.defaultLocation,
+                    homeLat = currentSettings.homeLat,
+                    homeLon = currentSettings.homeLon,
+                    homeAddressHint = currentSettings.homeAddressHint
+                )
+                if (resolved == null) {
+                    onFinished(false)
+                    return@launch
+                }
+                val nowMs = System.currentTimeMillis()
+                val cleanedNote = note.trim().take(120)
+                repository.updateParkedLocation(
+                    groupId = groupId,
+                    lat = resolved.lat,
+                    lon = resolved.lon,
+                    address = resolved.address,
+                    note = cleanedNote,
+                    parkedBy = effectiveUser,
+                    parkedAt = nowMs
+                )
+                _currentLocation.value = resolved.address
+                latestSharedLocation = resolved.address
+                _parkedLocation.value = ParkedLocation(
+                    lat = resolved.lat,
+                    lon = resolved.lon,
+                    address = resolved.address,
+                    note = cleanedNote,
+                    parkedBy = effectiveUser,
+                    parkedAt = nowMs
+                )
+                onFinished(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onFinished(false)
+            } finally {
+                _isSavingParking.value = false
+            }
+        }
+    }
+
+    fun clearParkedLocation(onFinished: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
+            if (groupId == null) {
+                onFinished(false)
+                return@launch
+            }
+            val strings = AppStrings.forLanguage(currentSettings.language)
+            _isSavingParking.value = true
+            try {
+                repository.clearParkedLocation(groupId, strings.defaultLocation)
+                _parkedLocation.value = null
+                _currentLocation.value = strings.defaultLocation
+                latestSharedLocation = strings.defaultLocation
+                onFinished(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onFinished(false)
+            } finally {
+                _isSavingParking.value = false
             }
         }
     }

@@ -13,13 +13,23 @@ import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.os.Build
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.example.data.Prenotazione
 import com.example.ui.util.AvailabilityHelper
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,6 +50,20 @@ data class HomeLocationData(
     val lat: Double,
     val lon: Double,
     val addressHint: String?
+)
+
+data class ResolvedCoordinates(
+    val lat: Double,
+    val lon: Double,
+    val address: String
+)
+
+data class BleTagReading(
+    val rssi: Int? = null,
+    val deviceName: String? = null,
+    val isScanning: Boolean = false,
+    val missingPermission: Boolean = false,
+    val bluetoothOff: Boolean = false
 )
 
 object LocationService {
@@ -222,7 +246,10 @@ object LocationService {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun getDeviceLocation(context: Context): Location? {
+    private suspend fun getDeviceLocation(
+        context: Context,
+        priority: Int = Priority.PRIORITY_BALANCED_POWER_ACCURACY
+    ): Location? {
         val finePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarsePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (finePermission != PackageManager.PERMISSION_GRANTED && coarsePermission != PackageManager.PERMISSION_GRANTED) {
@@ -230,11 +257,21 @@ object LocationService {
         }
         val fusedClient = LocationServices.getFusedLocationProviderClient(context)
         val cts = CancellationTokenSource()
-        return suspendCancellableCoroutine { cont ->
-            fusedClient.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token)
-                .addOnSuccessListener { loc -> if (cont.isActive) cont.resume(loc) }
-                .addOnFailureListener { if (cont.isActive) cont.resume(null) }
-            cont.invokeOnCancellation { cts.cancel() }
+        val fresh = withTimeoutOrNull(8000L) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                fusedClient.getCurrentLocation(priority, cts.token)
+                    .addOnSuccessListener { loc -> if (cont.isActive) cont.resume(loc) }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+                cont.invokeOnCancellation { cts.cancel() }
+            }
+        }
+        if (fresh != null) return fresh
+        return withTimeoutOrNull(3000L) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                fusedClient.lastLocation
+                    .addOnSuccessListener { loc -> if (cont.isActive) cont.resume(loc) }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+            }
         }
     }
 
@@ -264,6 +301,161 @@ object LocationService {
             HomeLocationData(location.latitude, location.longitude, hint)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun resolveHighAccuracyLocation(
+        context: Context,
+        fallback: String,
+        homeLat: Double? = null,
+        homeLon: Double? = null,
+        homeAddressHint: String? = null
+    ): ResolvedCoordinates? = withContext(Dispatchers.IO) {
+        try {
+            val location = getDeviceLocation(context, Priority.PRIORITY_HIGH_ACCURACY) ?: return@withContext null
+            val address = reverseGeocode(context, location.latitude, location.longitude)
+            val fullText = address?.getAddressLine(0) ?: formatLocation(address, fallback)
+            val formatted = if (isNearHome(location.latitude, location.longitude, fullText, homeLat, homeLon, homeAddressHint)) {
+                fallback
+            } else {
+                formatLocation(address, fallback)
+            }
+            ResolvedCoordinates(
+                lat = location.latitude,
+                lon = location.longitude,
+                address = formatted
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun observeLiveDeviceLocation(context: Context): Flow<Location> = callbackFlow {
+        val finePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarsePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (finePermission != PackageManager.PERMISSION_GRANTED && coarsePermission != PackageManager.PERMISSION_GRANTED) {
+            close()
+            return@callbackFlow
+        }
+        val fusedClient = LocationServices.getFusedLocationProviderClient(context)
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1500L)
+            .setMinUpdateIntervalMillis(800L)
+            .setMaxUpdateDelayMillis(2500L)
+            .build()
+
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.lastLocation?.let { trySend(it) }
+            }
+        }
+
+        try {
+            fusedClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null) trySend(loc)
+            }
+            fusedClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+        } catch (_: Exception) {
+            close()
+            return@callbackFlow
+        }
+
+        awaitClose {
+            try {
+                fusedClient.removeLocationUpdates(callback)
+            } catch (_: Exception) {}
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun observeSmartTagRssi(context: Context, targetNameOrMac: String): Flow<BleTagReading> = callbackFlow {
+        val query = targetNameOrMac.trim().ifEmpty { "SmartTag" }
+        val hasBtConnect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        } else true
+        val hasBtScan = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
+
+        if (!hasBtScan) {
+            trySend(BleTagReading(missingPermission = true))
+            close()
+            return@callbackFlow
+        }
+
+        val btManager = context.getSystemService(BluetoothManager::class.java)
+        val adapter = btManager?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            trySend(BleTagReading(bluetoothOff = true))
+            close()
+            return@callbackFlow
+        }
+
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) {
+            trySend(BleTagReading(bluetoothOff = true))
+            close()
+            return@callbackFlow
+        }
+
+        trySend(BleTagReading(isScanning = true))
+
+        var lastSeenMs = 0L
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                val dev = result?.device ?: return
+                val name = try {
+                    if (hasBtConnect) dev.name ?: result.scanRecord?.deviceName else result.scanRecord?.deviceName
+                } catch (_: Exception) {
+                    result.scanRecord?.deviceName
+                }
+                val uuids = result.scanRecord?.serviceUuids?.map { it.uuid.toString().lowercase() }.orEmpty()
+                if (matchesDevice(name, dev.address, uuids, query)) {
+                    lastSeenMs = System.currentTimeMillis()
+                    trySend(
+                        BleTagReading(
+                            rssi = result.rssi,
+                            deviceName = name?.takeIf { it.isNotBlank() } ?: query,
+                            isScanning = true
+                        )
+                    )
+                }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                trySend(BleTagReading(isScanning = false))
+            }
+        }
+
+        val scanSettings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+
+        try {
+            scanner.startScan(null, scanSettings, callback)
+        } catch (_: Exception) {
+            trySend(BleTagReading(isScanning = false))
+            close()
+            return@callbackFlow
+        }
+
+        val staleWatcher = launch {
+            while (isActive) {
+                delay(2500L)
+                if (lastSeenMs > 0L && System.currentTimeMillis() - lastSeenMs > 6000L) {
+                    lastSeenMs = 0L
+                    trySend(BleTagReading(rssi = null, deviceName = null, isScanning = true))
+                }
+            }
+        }
+
+        awaitClose {
+            staleWatcher.cancel()
+            try {
+                scanner.stopScan(callback)
+            } catch (_: Exception) {}
         }
     }
 

@@ -55,6 +55,7 @@ import com.example.ui.components.SharedScheduleCard
 import com.example.ui.components.animation.SaveConfirmationBadge
 import com.example.ui.dialogs.AddBookingDialog
 import com.example.ui.dialogs.FuelBatteryDialog
+import com.example.ui.dialogs.ParkingFinderDialog
 import com.example.ui.dialogs.ProfileCustomizationDialog
 import com.example.ui.dialogs.SettingsDialog
 import com.example.ui.dialogs.ShareGroupDialog
@@ -77,6 +78,8 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsState()
     val fuelLevel by viewModel.fuelLevel.collectAsState()
     val currentLocation by viewModel.currentLocation.collectAsState()
+    val parkedLocation by viewModel.parkedLocation.collectAsState()
+    val isSavingParking by viewModel.isSavingParking.collectAsState()
     val isCarAvailable by viewModel.isCarAvailable.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val isOnboardingBusy by viewModel.isOnboardingBusy.collectAsState()
@@ -146,6 +149,7 @@ fun HomeScreen(
     var showAddBookingDialog by remember { mutableStateOf(false) }
     var showShareGroupDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showParkingDialog by remember { mutableStateOf(false) }
     var bookingToEdit by remember { mutableStateOf<Prenotazione?>(null) }
 
     var saveConfirmationMessage by remember { mutableStateOf<String?>(null) }
@@ -204,15 +208,7 @@ fun HomeScreen(
                 onProfileClick = { showProfileDialog = true },
                 onEnergyClick = { showFuelDialog = true },
                 onLocationClick = {
-                    val perms = mutableListOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
-                    )
-                    if (settings.useSmartTag && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        perms.add(Manifest.permission.BLUETOOTH_SCAN)
-                        perms.add(Manifest.permission.BLUETOOTH_CONNECT)
-                    }
-                    locationPermissionLauncher.launch(perms.toTypedArray())
+                    showParkingDialog = true
                 },
                 onRetryClick = { viewModel.fetchPrenotazioni() },
                 onDateSelected = { selectedDate = it },
@@ -373,6 +369,33 @@ fun HomeScreen(
                     localProfileAvatarId = settings.profileAvatarId,
                     strings = strings,
                     onDismiss = { showStatsDialog = false }
+                )
+            }
+
+            if (showParkingDialog) {
+                ParkingFinderDialog(
+                    parkedLocation = parkedLocation,
+                    useSmartTag = settings.useSmartTag,
+                    smartTagName = settings.smartTagName,
+                    isSavingParking = isSavingParking,
+                    strings = strings,
+                    onParkHere = { note, onFinished ->
+                        viewModel.saveCurrentLocationAsParking(note) { success ->
+                            onFinished(success)
+                            if (success) {
+                                saveConfirmationMessage = strings.parkingSaved
+                            }
+                        }
+                    },
+                    onClearParking = { onFinished ->
+                        viewModel.clearParkedLocation { success ->
+                            onFinished(success)
+                            if (success) {
+                                saveConfirmationMessage = strings.parkingCleared
+                            }
+                        }
+                    },
+                    onDismiss = { showParkingDialog = false }
                 )
             }
 
