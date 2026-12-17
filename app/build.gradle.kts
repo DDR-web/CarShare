@@ -16,8 +16,8 @@ android {
     applicationId = "com.carshare.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 7
-    versionName = "2.2.1"
+    versionCode = 8
+    versionName = "2.2.2"
 
     buildConfigField("String", "GITHUB_UPDATE_REPO", "\"DDR-web/CarShare\"")
 

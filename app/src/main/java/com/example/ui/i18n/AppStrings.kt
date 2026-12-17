@@ -102,8 +102,19 @@ interface AppStrings {
     val codeCopied: String
     val setHomeGarageHere: String
     val homeGarageSet: String
+    val homeGarageRemoved: String
     val homeGarageConfigured: String
     val homeGarageNotSet: String
+    val homeGarageManageTitle: String
+    val homeGarageManageMessage: String
+    val homeGarageChangeAction: String
+    val homeGarageRemoveAction: String
+    val homeGarageConfirmChangeTitle: String
+    val homeGarageConfirmChangeMessage: String
+    val homeGarageConfirmChangeAction: String
+    val homeGarageConfirmRemoveTitle: String
+    val homeGarageConfirmRemoveMessage: String
+    val homeGarageConfirmRemoveAction: String
     val leaveGroup: String
     val confirmLeaveGroup: String
 
@@ -116,6 +127,11 @@ interface AppStrings {
     val firebaseConnectAction: String
     val firebaseInvalidConfigError: String
     val changeFirebaseProject: String
+    val firebaseSwitchWarningTitle: String
+    val firebaseSwitchWarningBody: String
+    val firebaseSwitchWarningReadCarefully: String
+    val firebaseSwitchWarningConfirm: String
+    fun firebaseSwitchWarningWait(seconds: Int): String
 
     // App Updates (GitHub Releases)
     val checkForUpdates: String
@@ -297,8 +313,19 @@ object ItalianStrings : AppStrings {
     override val codeCopied: String = "Codice copiato!"
     override val setHomeGarageHere: String = "Imposta qui Garage di Casa"
     override val homeGarageSet: String = "Garage di Casa salvato"
+    override val homeGarageRemoved: String = "Posizione casa rimossa dalla mappa"
     override val homeGarageConfigured: String = "Posizione casa impostata"
     override val homeGarageNotSet: String = "Posizione casa non ancora impostata"
+    override val homeGarageManageTitle: String = "Modifica posizione di Casa"
+    override val homeGarageManageMessage: String = "La posizione di Casa è già configurata per tutto il gruppo condiviso. Cosa vuoi fare?"
+    override val homeGarageChangeAction: String = "Sostituisci con GPS attuale"
+    override val homeGarageRemoveAction: String = "Rimuovi dalla mappa"
+    override val homeGarageConfirmChangeTitle: String = "Conferma cambio posizione"
+    override val homeGarageConfirmChangeMessage: String = "Sei davvero sicuro di voler sovrascrivere la posizione di Casa con la tua posizione GPS attuale? Questa modifica aggiornerà il Garage di Casa per tutti i membri del gruppo."
+    override val homeGarageConfirmChangeAction: String = "Sì, sovrascrivi Casa"
+    override val homeGarageConfirmRemoveTitle: String = "Rimuovere Casa dalla mappa?"
+    override val homeGarageConfirmRemoveMessage: String = "Sei davvero sicuro di voler rimuovere la posizione di Casa dalla mappa? Una volta rimossa potrai impostarla di nuovo normalmente quando vorrai."
+    override val homeGarageConfirmRemoveAction: String = "Sì, rimuovi"
     override val leaveGroup: String = "Cambia / Esci dal gruppo"
     override val confirmLeaveGroup: String = "Vuoi scollegare questo telefono dal gruppo auto attuale?"
 
@@ -310,6 +337,11 @@ object ItalianStrings : AppStrings {
     override val firebaseConnectAction: String = "Collega Firebase"
     override val firebaseInvalidConfigError: String = "File o dati Firebase non validi. Assicurati di usare il tuo google-services.json reale."
     override val changeFirebaseProject: String = "Cambia progetto Firebase"
+    override val firebaseSwitchWarningTitle: String = "ATTENZIONE: Cambio progetto Firebase"
+    override val firebaseSwitchWarningBody: String = "Stai per scollegare questo dispositivo dal progetto Firebase attuale.\n\n• Verrai disconnesso immediatamente dal gruppo auto condiviso.\n• Dovrai importare un nuovo file google-services.json (o inserire manualmente le credenziali) e rientrare in un gruppo.\n• Se hai toccato per sbaglio o non vuoi cambiare database, premi Annulla subito."
+    override val firebaseSwitchWarningReadCarefully: String = "Leggi attentamente l'avviso prima di procedere"
+    override val firebaseSwitchWarningConfirm: String = "Sì, cambia Firebase"
+    override fun firebaseSwitchWarningWait(seconds: Int): String = "Attendi ${seconds}s"
 
     override val checkForUpdates: String = "Controlla aggiornamenti"
     override val checkingForUpdates: String = "Controllo aggiornamenti..."
@@ -484,8 +516,19 @@ object EnglishStrings : AppStrings {
     override val codeCopied: String = "Code copied!"
     override val setHomeGarageHere: String = "Set current GPS as Home"
     override val homeGarageSet: String = "Home Garage saved"
+    override val homeGarageRemoved: String = "Home location removed from map"
     override val homeGarageConfigured: String = "Home location set"
     override val homeGarageNotSet: String = "Home location not set yet"
+    override val homeGarageManageTitle: String = "Edit Home location"
+    override val homeGarageManageMessage: String = "The Home location is already set for the entire shared group. What would you like to do?"
+    override val homeGarageChangeAction: String = "Replace with current GPS"
+    override val homeGarageRemoveAction: String = "Remove from map"
+    override val homeGarageConfirmChangeTitle: String = "Confirm Home change"
+    override val homeGarageConfirmChangeMessage: String = "Are you sure you want to overwrite the Home location with your current GPS position? This will update Home Garage for everyone in the group."
+    override val homeGarageConfirmChangeAction: String = "Yes, overwrite Home"
+    override val homeGarageConfirmRemoveTitle: String = "Remove Home from map?"
+    override val homeGarageConfirmRemoveMessage: String = "Are you sure you want to remove the Home location from the map? Once removed, you can set it again normally anytime."
+    override val homeGarageConfirmRemoveAction: String = "Yes, remove"
     override val leaveGroup: String = "Switch / Leave group"
     override val confirmLeaveGroup: String = "Disconnect this phone from the current car group?"
 
@@ -497,6 +540,11 @@ object EnglishStrings : AppStrings {
     override val firebaseConnectAction: String = "Connect Firebase"
     override val firebaseInvalidConfigError: String = "Invalid Firebase file or fields. Make sure you select your real google-services.json."
     override val changeFirebaseProject: String = "Switch Firebase project"
+    override val firebaseSwitchWarningTitle: String = "WARNING: Switch Firebase project"
+    override val firebaseSwitchWarningBody: String = "You are about to disconnect this device from the current Firebase project.\n\n• You will be immediately signed out of the shared car group.\n• You will need to import a new google-services.json file (or enter credentials manually) and rejoin a group.\n• If you tapped this by mistake or do not want to switch databases, tap Cancel now."
+    override val firebaseSwitchWarningReadCarefully: String = "Read the warning carefully before continuing"
+    override val firebaseSwitchWarningConfirm: String = "Yes, switch Firebase"
+    override fun firebaseSwitchWarningWait(seconds: Int): String = "Wait ${seconds}s"
 
     override val checkForUpdates: String = "Check for updates"
     override val checkingForUpdates: String = "Checking for updates..."

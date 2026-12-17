@@ -424,6 +424,31 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearHomeGarage(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val groupId = settings.value.groupId?.takeIf { it.isNotBlank() }
+            if (groupId == null) {
+                onResult(false)
+                return@launch
+            }
+            try {
+                repository.updateHomeLocation(groupId, null, null, null)
+                settingsManager.updateSettings(
+                    settings.value.copy(
+                        homeLat = null,
+                        homeLon = null,
+                        homeAddressHint = null
+                    )
+                )
+                refreshLocation()
+                onResult(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onResult(false)
+            }
+        }
+    }
+
     private suspend fun resolveAndSyncLocation(bookings: List<Prenotazione>) {
         val currentSettings = settings.value
         val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() } ?: return

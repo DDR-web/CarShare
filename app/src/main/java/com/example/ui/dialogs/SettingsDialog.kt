@@ -39,14 +39,17 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +81,14 @@ import com.example.ui.AppTheme
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.util.VibrationHelper
+import kotlinx.coroutines.delay
+
+private enum class HomeGarageDialogStep {
+    NONE,
+    MANAGE,
+    CONFIRM_CHANGE,
+    CONFIRM_REMOVE
+}
 
 @Composable
 fun SettingsDialog(
@@ -86,6 +97,7 @@ fun SettingsDialog(
     onSaveSettings: (UserSettings) -> Unit,
     onShowQrInviteClick: () -> Unit,
     onSetHomeGarageClick: () -> Unit,
+    onClearHomeGarageClick: () -> Unit = {},
     onLeaveGroupClick: () -> Unit,
     onChangeFirebaseClick: (() -> Unit)? = null,
     appVersion: String = BuildConfig.VERSION_NAME,
@@ -118,6 +130,8 @@ fun SettingsDialog(
     var useSmartTag by remember { mutableStateOf(currentSettings.useSmartTag) }
     var smartTagName by remember { mutableStateOf(currentSettings.smartTagName) }
     var showLeaveConfirmation by remember { mutableStateOf(false) }
+    var homeGarageDialogStep by remember { mutableStateOf(HomeGarageDialogStep.NONE) }
+    var showFirebaseSwitchWarning by remember { mutableStateOf(false) }
 
     val activeStrings = AppStrings.forLanguage(lang)
     val onAccent = if (tokens.isDark) Color.Black else Color.White
@@ -677,7 +691,11 @@ fun SettingsDialog(
                                 .border(1.dp, tokens.textSecondary.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
                                 .clickable {
                                     VibrationHelper.click(context)
-                                    onSetHomeGarageClick()
+                                    if (currentSettings.homeLat != null) {
+                                        homeGarageDialogStep = HomeGarageDialogStep.MANAGE
+                                    } else {
+                                        onSetHomeGarageClick()
+                                    }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -745,7 +763,7 @@ fun SettingsDialog(
                                     .border(1.dp, tokens.textSecondary.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
                                     .clickable {
                                         VibrationHelper.click(context)
-                                        onChangeFirebaseClick()
+                                        showFirebaseSwitchWarning = true
                                     }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -931,6 +949,373 @@ fun SettingsDialog(
                 }
             }
         )
+    }
+
+    when (homeGarageDialogStep) {
+        HomeGarageDialogStep.MANAGE -> {
+            AlertDialog(
+                onDismissRequest = { homeGarageDialogStep = HomeGarageDialogStep.NONE },
+                containerColor = tokens.cardBackground,
+                title = {
+                    Text(
+                        text = activeStrings.homeGarageManageTitle,
+                        color = tokens.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = activeStrings.homeGarageManageMessage,
+                            color = tokens.textSecondary,
+                            fontSize = 13.5.sp
+                        )
+                        val currentAddr = currentSettings.homeAddressHint ?: activeStrings.homeGarageConfigured
+                        Text(
+                            text = currentAddr,
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(tokens.statusCardBg)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                        // Option 1: Replace with current GPS (goes to 2nd confirmation)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tokens.primaryAccent.copy(alpha = 0.14f))
+                                .border(1.dp, tokens.primaryAccent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    VibrationHelper.click(context)
+                                    homeGarageDialogStep = HomeGarageDialogStep.CONFIRM_CHANGE
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = tokens.primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = activeStrings.homeGarageChangeAction,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.primaryAccent
+                            )
+                        }
+                        // Option 2: Remove from map (goes to 2nd confirmation)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tokens.statusRed.copy(alpha = 0.12f))
+                                .border(1.dp, tokens.statusRed.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    VibrationHelper.click(context)
+                                    homeGarageDialogStep = HomeGarageDialogStep.CONFIRM_REMOVE
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = tokens.statusRed,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = activeStrings.homeGarageRemoveAction,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.statusRed
+                            )
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { homeGarageDialogStep = HomeGarageDialogStep.NONE }) {
+                        Text(activeStrings.cancel, color = tokens.textSecondary)
+                    }
+                }
+            )
+        }
+
+        HomeGarageDialogStep.CONFIRM_CHANGE -> {
+            AlertDialog(
+                onDismissRequest = { homeGarageDialogStep = HomeGarageDialogStep.NONE },
+                containerColor = tokens.cardBackground,
+                title = {
+                    Text(
+                        text = activeStrings.homeGarageConfirmChangeTitle,
+                        color = tokens.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = activeStrings.homeGarageConfirmChangeMessage,
+                        color = tokens.textSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            VibrationHelper.confirm(context)
+                            homeGarageDialogStep = HomeGarageDialogStep.NONE
+                            onSetHomeGarageClick()
+                        }
+                    ) {
+                        Text(
+                            text = activeStrings.homeGarageConfirmChangeAction,
+                            color = tokens.primaryAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { homeGarageDialogStep = HomeGarageDialogStep.NONE }) {
+                        Text(activeStrings.cancel, color = tokens.textSecondary)
+                    }
+                }
+            )
+        }
+
+        HomeGarageDialogStep.CONFIRM_REMOVE -> {
+            AlertDialog(
+                onDismissRequest = { homeGarageDialogStep = HomeGarageDialogStep.NONE },
+                containerColor = tokens.cardBackground,
+                title = {
+                    Text(
+                        text = activeStrings.homeGarageConfirmRemoveTitle,
+                        color = tokens.statusRed,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = activeStrings.homeGarageConfirmRemoveMessage,
+                        color = tokens.textSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            VibrationHelper.confirm(context)
+                            homeGarageDialogStep = HomeGarageDialogStep.NONE
+                            onClearHomeGarageClick()
+                        }
+                    ) {
+                        Text(
+                            text = activeStrings.homeGarageConfirmRemoveAction,
+                            color = tokens.statusRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { homeGarageDialogStep = HomeGarageDialogStep.NONE }) {
+                        Text(activeStrings.cancel, color = tokens.textSecondary)
+                    }
+                }
+            )
+        }
+
+        HomeGarageDialogStep.NONE -> Unit
+    }
+
+    if (showFirebaseSwitchWarning && onChangeFirebaseClick != null) {
+        FirebaseSwitchWarningDialog(
+            strings = activeStrings,
+            onConfirm = {
+                showFirebaseSwitchWarning = false
+                onChangeFirebaseClick()
+            },
+            onCancel = {
+                showFirebaseSwitchWarning = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun FirebaseSwitchWarningDialog(
+    strings: AppStrings,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val tokens = LocalThemeTokens.current
+    val context = LocalContext.current
+    val totalSeconds = 10
+    var secondsLeft by remember { mutableIntStateOf(totalSeconds) }
+
+    LaunchedEffect(Unit) {
+        while (secondsLeft > 0) {
+            delay(1000L)
+            secondsLeft -= 1
+        }
+    }
+
+    val canProceed = secondsLeft == 0
+    val progress = (totalSeconds - secondsLeft).toFloat() / totalSeconds.toFloat()
+
+    Dialog(
+        onDismissRequest = { /* Non-skippable: ignore outside tap and back press */ },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
+            elevation = CardDefaults.cardElevation(defaultElevation = 14.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(2.dp, tokens.statusRed.copy(alpha = 0.75f), RoundedCornerShape(26.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // High-contrast warning header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.statusRed.copy(alpha = 0.15f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = tokens.statusRed,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = strings.firebaseSwitchWarningTitle,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = tokens.statusRed
+                    )
+                }
+
+                // Detailed warning body
+                Text(
+                    text = strings.firebaseSwitchWarningBody,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = tokens.textPrimary
+                )
+
+                // Non-skippable 10s countdown banner + progress bar
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tokens.statusCardBg)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.firebaseSwitchWarningReadCarefully,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (canProceed) "OK" else "${secondsLeft}s",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (canProceed) tokens.primaryAccent else tokens.statusRed
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = if (canProceed) tokens.primaryAccent else tokens.statusRed,
+                        trackColor = tokens.textSecondary.copy(alpha = 0.2f)
+                    )
+                }
+
+                // Action buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val btnShape = RoundedCornerShape(14.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(btnShape)
+                            .background(tokens.statusCardBg)
+                            .border(1.dp, tokens.textSecondary.copy(alpha = 0.3f), btnShape)
+                            .clickable {
+                                VibrationHelper.click(context)
+                                onCancel()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = strings.cancel,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.textPrimary
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(btnShape)
+                            .background(
+                                if (canProceed) tokens.statusRed
+                                else tokens.textSecondary.copy(alpha = 0.22f)
+                            )
+                            .clickable(enabled = canProceed) {
+                                VibrationHelper.confirm(context)
+                                onConfirm()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (canProceed) strings.firebaseSwitchWarningConfirm
+                            else strings.firebaseSwitchWarningWait(secondsLeft),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canProceed) Color.White else tokens.textSecondary
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

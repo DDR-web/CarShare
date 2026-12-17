@@ -268,6 +268,13 @@ fun HomeScreen(
                             }
                         }
                     },
+                    onClearHomeGarageClick = {
+                        viewModel.clearHomeGarage { success ->
+                            if (success) {
+                                saveConfirmationMessage = strings.homeGarageRemoved
+                            }
+                        }
+                    },
                     onLeaveGroupClick = {
                         showSettingsDialog = false
                         viewModel.leaveGroup()
