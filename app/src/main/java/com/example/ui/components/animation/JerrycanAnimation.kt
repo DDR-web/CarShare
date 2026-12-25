@@ -357,7 +357,10 @@ fun JerrycanAnimation(
                 val oy = (h - 230f * scale) / 2f
 
                 // Ambient glow aura behind capsule
-                val auraCenter = Offset(ox + 160f * scale, oy + 118f * scale)
+                val auraCenter = Offset(
+                    ox + (if (state == FuelAnimationState.REFUELING) 136f else 160f) * scale,
+                    oy + 118f * scale
+                )
                 val auraColor = when {
                     state == FuelAnimationState.DRAINING && animatedPercentage <= 25f -> anchors.reserveStart
                     state == FuelAnimationState.DRAINING -> palette.endColor
@@ -377,11 +380,11 @@ fun JerrycanAnimation(
                     center = auraCenter
                 )
 
-                // Capsule dimensions
-                val tankL = ox + 106f * scale
-                val tankT = oy + 46f * scale
-                val tankW = 108f * scale
+                // Capsule dimensions (shift left cleanly during REFUELING to share stage with the full gas pump)
+                val tankW = 104f * scale
                 val tankH = 142f * scale
+                val tankT = oy + 48f * scale
+                val tankL = ox + (if (state == FuelAnimationState.REFUELING) 58f else 108f) * scale
                 val tankR = 26f * scale
                 val tankPath = Path().apply {
                     addRoundRect(
@@ -618,100 +621,134 @@ fun JerrycanAnimation(
                 )
 
                 // =========================================================================
-                // REFUELING OVERLAY: Pressurized Intake Stream + Splash Ripples + Counter
+                // REFUELING OVERLAY: Modern Gas Pump Dispenser + Flexible Hose + Pistol Nozzle
                 // =========================================================================
                 if (state == FuelAnimationState.REFUELING) {
+                    val pumpX = ox + 220f * scale
+                    val pumpW = 66f * scale
+                    val pumpTop = oy + 58f * scale
+                    val pumpBottom = tankT + tankH
                     val mouth = Offset(tankL + tankW / 2f, tankT - 8f * scale)
-                    val nozzleTip = Offset(ox + 250f * scale, oy + 26f * scale)
-                    val nozzleEnd = Offset(ox + 292f * scale, oy + 18f * scale)
+                    val spoutTip = Offset(mouth.x, tankT - 2f * scale)
+                    val nozzleRear = Offset(mouth.x + 50f * scale, oy + 18f * scale)
+                    val hosePort = Offset(pumpX + 2f * scale, pumpTop + 86f * scale)
 
-                    // Curved pressurized hose entering from right
+                    // 1. Modern Gas Station Dispenser Cabinet
+                    drawModernFuelDispenser(
+                        left = pumpX,
+                        top = pumpTop,
+                        width = pumpW,
+                        bottom = pumpBottom,
+                        accent = palette.endColor,
+                        accentDark = palette.startColor,
+                        outline = sceneColors.glassOutline,
+                        isDark = isDark,
+                        cardBg = tokens.cardBackground,
+                        subtleBg = tokens.subtleSurface,
+                        flowPhase = effectiveFlowPhase,
+                        pulse = effectivePulse,
+                        scale = scale
+                    )
+
+                    // 2. Curved Flexible Rubber Hose from Dispenser Port to Pistol Grip
                     val hosePath = Path().apply {
-                        moveTo(ox + 318f * scale, oy + 76f * scale)
+                        moveTo(hosePort.x, hosePort.y)
                         cubicTo(
-                            ox + 314f * scale, oy + 26f * scale,
-                            ox + 300f * scale, oy + 18f * scale,
-                            nozzleEnd.x, nozzleEnd.y
+                            hosePort.x - 36f * scale, hosePort.y + 42f * scale,
+                            nozzleRear.x + 42f * scale, nozzleRear.y + 92f * scale,
+                            nozzleRear.x + 28f * scale, nozzleRear.y + 18f * scale
+                        )
+                        quadraticTo(
+                            nozzleRear.x + 18f * scale, nozzleRear.y + 4f * scale,
+                            nozzleRear.x, nozzleRear.y
                         )
                     }
+                    // Outer dark rubber hose
                     drawPath(
                         path = hosePath,
-                        color = sceneColors.nozzleMid.copy(alpha = 0.4f),
-                        style = Stroke(width = 9f * scale, cap = StrokeCap.Round)
+                        color = if (isDark) Color(0xFF0A0F18) else Color(0xFF1E293B),
+                        style = Stroke(width = 9.5f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
+                    // Mid matte hose body
                     drawPath(
                         path = hosePath,
-                        color = sceneColors.nozzleMid,
-                        style = Stroke(width = 5.5f * scale, cap = StrokeCap.Round)
+                        color = if (isDark) Color(0xFF334155) else Color(0xFF475569),
+                        style = Stroke(width = 6.2f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    // Subtle animated flow pulse travelling up the hose
+                    drawPath(
+                        path = hosePath,
+                        color = palette.endColor.copy(alpha = 0.45f),
+                        style = Stroke(
+                            width = 2.4f * scale,
+                            cap = StrokeCap.Round,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                intervals = floatArrayOf(12f * scale, 18f * scale),
+                                phase = effectiveFlowPhase * 30f * scale
+                            )
+                        )
                     )
 
-                    // Sleek nozzle spout
+                    // 3. Sculpted Ergonomic Pistol Nozzle positioned cleanly above Tank Mouth
+                    drawSculptedFuelNozzle(
+                        mouth = mouth,
+                        rear = nozzleRear,
+                        nozzleAccent = palette.endColor,
+                        nozzleDark = palette.startColor,
+                        outline = sceneColors.glassOutline,
+                        isDark = isDark,
+                        pulse = effectivePulse,
+                        scale = scale
+                    )
+
+                    // 4. Pressurized Pouring Liquid Stream straight into the liquid surface
+                    val liquidSurfaceY = (tankT + tankH - tankH * fillFraction).coerceIn(tankT + 8f * scale, tankT + tankH - 4f * scale)
+                    // Soft stream glow
                     drawLine(
-                        color = sceneColors.nozzleMid,
-                        start = nozzleEnd,
-                        end = nozzleTip,
+                        color = palette.endColor.copy(alpha = 0.35f),
+                        start = spoutTip,
+                        end = Offset(mouth.x, liquidSurfaceY),
                         strokeWidth = 10f * scale,
                         cap = StrokeCap.Round
                     )
+                    // Solid stream core
                     drawLine(
-                        color = Color.White.copy(alpha = 0.55f),
-                        start = nozzleEnd.copy(y = nozzleEnd.y - 2f * scale),
-                        end = nozzleTip.copy(y = nozzleTip.y - 2f * scale),
-                        strokeWidth = 2.2f * scale,
-                        cap = StrokeCap.Round
-                    )
-
-                    // Pouring liquid arc straight down into liquid surface!
-                    val liquidSurfaceY = (tankT + tankH - tankH * fillFraction).coerceIn(tankT + 6f * scale, tankT + tankH - 4f * scale)
-                    val streamPath = Path().apply {
-                        moveTo(nozzleTip.x, nozzleTip.y)
-                        quadraticTo(mouth.x + 8f * scale, oy + 22f * scale, mouth.x, mouth.y)
-                        lineTo(mouth.x, liquidSurfaceY)
-                    }
-                    drawPath(
-                        path = streamPath,
-                        color = palette.endColor.copy(alpha = 0.45f),
-                        style = Stroke(width = 10f * scale, cap = StrokeCap.Round)
-                    )
-                    drawPath(
-                        path = streamPath,
                         color = palette.endColor,
-                        style = Stroke(width = 5.5f * scale, cap = StrokeCap.Round)
+                        start = spoutTip,
+                        end = Offset(mouth.x, liquidSurfaceY),
+                        strokeWidth = 5.4f * scale,
+                        cap = StrokeCap.Round
                     )
 
                     // Travelling luminous velocity droplets inside stream
                     for (i in 0..3) {
                         val t = (effectiveFlowPhase + i * 0.25f) % 1f
-                        val dy = mouth.y + (liquidSurfaceY - mouth.y) * t
+                        val dy = spoutTip.y + (liquidSurfaceY - spoutTip.y) * t
                         drawCircle(
                             color = Color.White.copy(alpha = 0.9f),
-                            radius = 2.6f * scale,
+                            radius = 2.3f * scale,
                             center = Offset(mouth.x, dy)
                         )
                     }
 
-                    // Splash crown droplets at liquid impact point
+                    // Impact ripple ellipse & splashing crown droplets at wave surface
+                    val rippleT = effectiveFlowPhase % 1f
+                    drawOval(
+                        color = palette.surfaceHighlight.copy(alpha = (1f - rippleT) * 0.85f),
+                        topLeft = Offset(mouth.x - (6f + 16f * rippleT) * scale, liquidSurfaceY - (2f + 3f * rippleT) * scale),
+                        size = Size((12f + 32f * rippleT) * scale, (4f + 6f * rippleT) * scale),
+                        style = Stroke(width = 1.6f * scale)
+                    )
                     for (dir in listOf(-1f, 1f)) {
-                        val splashT = (effectiveFlowPhase * 1.4f + if (dir > 0) 0.2f else 0f) % 1f
-                        val sx = mouth.x + dir * (10f + 22f * splashT) * scale
-                        val sy = liquidSurfaceY - sin(splashT * PI.toFloat()) * 16f * scale
+                        val splashT = (effectiveFlowPhase * 1.35f + if (dir > 0) 0.22f else 0f) % 1f
+                        val sx = mouth.x + dir * (9f + 22f * splashT) * scale
+                        val sy = liquidSurfaceY - sin(splashT * PI.toFloat()) * 15f * scale
                         drawCircle(
                             color = palette.surfaceHighlight.copy(alpha = 1f - splashT),
-                            radius = (3.4f - 1.4f * splashT) * scale,
+                            radius = (3.2f - 1.4f * splashT) * scale,
                             center = Offset(sx, sy)
                         )
                     }
-
-                    // Floating live liters pill on right side
-                    val liters = FuelAnimationMath.pumpCounterValue(animatedPercentage, clampedStart, effectiveFlowPhase)
-                    drawTelemetryChip(
-                        textMeasurer = textMeasurer,
-                        label = String.format(Locale.US, "+%.1f L", liters),
-                        center = Offset(ox + 266f * scale, oy + 122f * scale),
-                        accent = palette.endColor,
-                        bg = tokens.cardBackground,
-                        scale = scale
-                    )
                 }
 
                 // =========================================================================
@@ -785,10 +822,10 @@ fun JerrycanAnimation(
                         drawTelemetryChip(
                             textMeasurer = textMeasurer,
                             label = "LOW",
-                            center = Offset(ox + 266f * scale, oy + 150f * scale),
+                            center = Offset(ox + 264f * scale, oy + 162f * scale),
                             accent = anchors.reserveStart,
                             bg = tokens.cardBackground,
-                            scale = scale
+                            scale = scale * 0.86f
                         )
                     }
                 }
@@ -906,6 +943,274 @@ private fun buildWaveStrokePath(
         val y = surfaceY + sin(phase + f * 2f * PI.toFloat() * frequency) * amp + dip
         if (i == 0) moveTo(x, y) else lineTo(x, y)
     }
+}
+
+private fun DrawScope.drawModernFuelDispenser(
+    left: Float,
+    top: Float,
+    width: Float,
+    bottom: Float,
+    accent: Color,
+    accentDark: Color,
+    outline: Color,
+    isDark: Boolean,
+    cardBg: Color,
+    subtleBg: Color,
+    flowPhase: Float,
+    pulse: Float,
+    scale: Float
+) {
+    val bodyHeight = bottom - top - 12f * scale
+    val bodyBottom = top + bodyHeight
+
+    // Ground shadow
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.Black.copy(alpha = if (isDark) 0.52f else 0.14f), Color.Transparent),
+            center = Offset(left + width / 2f, bottom + 10f * scale),
+            radius = width * 0.72f
+        ),
+        topLeft = Offset(left - 10f * scale, bottom + 2f * scale),
+        size = Size(width + 20f * scale, 18f * scale)
+    )
+
+    // Left nozzle holster port bracket
+    drawRoundRect(
+        color = if (isDark) Color(0xFF334155) else Color(0xFF64748B),
+        topLeft = Offset(left - 6f * scale, top + 78f * scale),
+        size = Size(10f * scale, 16f * scale),
+        cornerRadius = CornerRadius(4f * scale, 4f * scale)
+    )
+
+    // Main cabinet body with sleek vertical depth shading
+    val cabinetPath = Path().apply {
+        addRoundRect(
+            RoundRect(
+                left = left,
+                top = top,
+                right = left + width,
+                bottom = bodyBottom + 6f * scale,
+                topLeftCornerRadius = CornerRadius(14f * scale, 14f * scale),
+                topRightCornerRadius = CornerRadius(14f * scale, 14f * scale),
+                bottomLeftCornerRadius = CornerRadius(4f * scale, 4f * scale),
+                bottomRightCornerRadius = CornerRadius(4f * scale, 4f * scale)
+            )
+        )
+    }
+    drawPath(
+        path = cabinetPath,
+        brush = Brush.horizontalGradient(
+            colorStops = arrayOf(
+                0f to if (isDark) Color(0xFF283244) else Color.White,
+                0.72f to if (isDark) Color(0xFF1C2433) else subtleBg,
+                1f to if (isDark) Color(0xFF111722) else Color(0xFFCBD5E1)
+            ),
+            startX = left,
+            endX = left + width
+        )
+    )
+
+    // Accent side stripe wrapping right bevel
+    clipPath(cabinetPath) {
+        drawRect(
+            brush = Brush.verticalGradient(listOf(accent, accentDark)),
+            topLeft = Offset(left, top),
+            size = Size(width, 20f * scale)
+        )
+        // Subtle vertical specular highlight on cabinet
+        drawRect(
+            color = Color.White.copy(alpha = if (isDark) 0.08f else 0.55f),
+            topLeft = Offset(left + 7f * scale, top + 24f * scale),
+            size = Size(6f * scale, bodyHeight - 28f * scale)
+        )
+    }
+
+    // Glowing LED status bar under top canopy
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.55f + 0.35f * pulse),
+        topLeft = Offset(left + 12f * scale, top + 8f * scale),
+        size = Size(width - 24f * scale, 4f * scale),
+        cornerRadius = CornerRadius(2f * scale, 2f * scale)
+    )
+
+    // Outer cabinet border
+    drawPath(
+        path = cabinetPath,
+        color = outline,
+        style = Stroke(width = 2f * scale)
+    )
+
+    // Recessed dark LCD display panel (animated flowing bars, NO liters text!)
+    val lcdL = left + 10f * scale
+    val lcdT = top + 28f * scale
+    val lcdW = width - 20f * scale
+    val lcdH = 34f * scale
+    drawRoundRect(
+        color = if (isDark) Color(0xFF060A10) else Color(0xFF0F172A),
+        topLeft = Offset(lcdL, lcdT),
+        size = Size(lcdW, lcdH),
+        cornerRadius = CornerRadius(6f * scale, 6f * scale)
+    )
+    drawRoundRect(
+        color = accent.copy(alpha = 0.45f),
+        topLeft = Offset(lcdL, lcdT),
+        size = Size(lcdW, lcdH),
+        cornerRadius = CornerRadius(6f * scale, 6f * scale),
+        style = Stroke(width = 1.2f * scale)
+    )
+    // 5 animated backlit telemetry bars sweeping left -> right
+    val barCount = 5
+    val barGap = 4f * scale
+    val innerPad = 6f * scale
+    val barW = (lcdW - innerPad * 2f - barGap * (barCount - 1)) / barCount
+    val activePos = flowPhase * (barCount + 1)
+    for (i in 0 until barCount) {
+        val dist = kotlin.math.abs(activePos - i)
+        val alpha = (1f - dist * 0.38f).coerceIn(0.22f, 1f)
+        val bh = (8f + i * 3.2f) * scale
+        drawRoundRect(
+            color = accent.copy(alpha = alpha),
+            topLeft = Offset(lcdL + innerPad + i * (barW + barGap), lcdT + lcdH - 6f * scale - bh),
+            size = Size(barW, bh),
+            cornerRadius = CornerRadius(2f * scale, 2f * scale)
+        )
+    }
+
+    // Minimal decorative panel line + stylized fuel drop emblem
+    val dropCx = left + width / 2f
+    val dropCy = top + 90f * scale
+    drawCircle(
+        color = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+        radius = 12f * scale,
+        center = Offset(dropCx, dropCy)
+    )
+    val dropPath = Path().apply {
+        moveTo(dropCx, dropCy - 7f * scale)
+        cubicTo(dropCx + 6f * scale, dropCy, dropCx + 6f * scale, dropCy + 6f * scale, dropCx, dropCy + 6f * scale)
+        cubicTo(dropCx - 6f * scale, dropCy + 6f * scale, dropCx - 6f * scale, dropCy, dropCx, dropCy - 7f * scale)
+        close()
+    }
+    drawPath(dropPath, accent)
+
+    // Lower dispenser accent strip
+    drawRoundRect(
+        color = accent.copy(alpha = 0.28f),
+        topLeft = Offset(left + 12f * scale, bodyBottom - 16f * scale),
+        size = Size(width - 24f * scale, 5f * scale),
+        cornerRadius = CornerRadius(2.5f * scale, 2.5f * scale)
+    )
+
+    // Weighted bevelled plinth base
+    val plinthTop = bodyBottom + 1f * scale
+    drawRoundRect(
+        color = if (isDark) Color(0xFF334155) else Color(0xFF64748B),
+        topLeft = Offset(left - 6f * scale, plinthTop),
+        size = Size(width + 12f * scale, 11f * scale),
+        cornerRadius = CornerRadius(4f * scale, 4f * scale)
+    )
+    drawRoundRect(
+        color = cardBg.copy(alpha = 0.22f),
+        topLeft = Offset(left - 5f * scale, plinthTop + 1f * scale),
+        size = Size(width + 10f * scale, 3f * scale),
+        cornerRadius = CornerRadius(2f * scale, 2f * scale)
+    )
+    drawRoundRect(
+        color = outline,
+        topLeft = Offset(left - 6f * scale, plinthTop),
+        size = Size(width + 12f * scale, 11f * scale),
+        cornerRadius = CornerRadius(4f * scale, 4f * scale),
+        style = Stroke(width = 1.6f * scale)
+    )
+}
+
+private fun DrawScope.drawSculptedFuelNozzle(
+    mouth: Offset,
+    rear: Offset,
+    nozzleAccent: Color,
+    nozzleDark: Color,
+    outline: Color,
+    isDark: Boolean,
+    pulse: Float,
+    scale: Float
+) {
+    val elbow = Offset(mouth.x + 8f * scale, mouth.y - 22f * scale)
+
+    // Brushed metallic steel spout barrel entering tank mouth
+    drawLine(
+        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+        start = elbow,
+        end = Offset(mouth.x, mouth.y + 4f * scale),
+        strokeWidth = 8.5f * scale,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = Color.White.copy(alpha = 0.65f),
+        start = Offset(elbow.x - 1.5f * scale, elbow.y),
+        end = Offset(mouth.x - 1.5f * scale, mouth.y + 2f * scale),
+        strokeWidth = 2f * scale,
+        cap = StrokeCap.Round
+    )
+
+    // Ergonomic trigger guard loop underneath nozzle body
+    val guardPath = Path().apply {
+        moveTo(elbow.x + 4f * scale, elbow.y + 4f * scale)
+        lineTo(rear.x - 12f * scale, rear.y + 16f * scale)
+        lineTo(rear.x - 2f * scale, rear.y + 14f * scale)
+        lineTo(rear.x + 2f * scale, rear.y + 4f * scale)
+    }
+    drawPath(
+        path = guardPath,
+        color = if (isDark) Color(0xFF1E293B) else Color(0xFF334155),
+        style = Stroke(width = 3.2f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    // Micro squeezing trigger lever
+    val squeeze = pulse * 1.4f * scale
+    drawLine(
+        color = nozzleAccent,
+        start = Offset(elbow.x + 12f * scale, elbow.y + 2f * scale),
+        end = Offset(rear.x - 14f * scale, rear.y + 10f * scale - squeeze),
+        strokeWidth = 3f * scale,
+        cap = StrokeCap.Round
+    )
+
+    // Colored molded pistol shroud body
+    val bodyPath = Path().apply {
+        moveTo(elbow.x - 4f * scale, elbow.y - 4f * scale)
+        lineTo(rear.x - 2f * scale, rear.y - 10f * scale)
+        lineTo(rear.x + 6f * scale, rear.y + 2f * scale)
+        lineTo(elbow.x + 8f * scale, elbow.y + 8f * scale)
+        close()
+    }
+    drawPath(
+        path = bodyPath,
+        brush = Brush.verticalGradient(listOf(nozzleAccent, nozzleDark))
+    )
+    // Top specular highlight ridge
+    drawLine(
+        color = Color.White.copy(alpha = 0.6f),
+        start = Offset(elbow.x + 2f * scale, elbow.y - 3f * scale),
+        end = Offset(rear.x - 4f * scale, rear.y - 7f * scale),
+        strokeWidth = 2f * scale,
+        cap = StrokeCap.Round
+    )
+    drawPath(
+        path = bodyPath,
+        color = outline,
+        style = Stroke(width = 1.6f * scale, join = StrokeJoin.Round)
+    )
+
+    // Brass collar coupling where flexible hose attaches to nozzle grip
+    drawCircle(
+        color = if (isDark) Color(0xFF64748B) else Color(0xFF475569),
+        radius = 5.5f * scale,
+        center = rear
+    )
+    drawCircle(
+        color = outline,
+        radius = 5.5f * scale,
+        center = rear,
+        style = Stroke(width = 1.4f * scale)
+    )
 }
 
 private fun DrawScope.drawTelemetryChip(
