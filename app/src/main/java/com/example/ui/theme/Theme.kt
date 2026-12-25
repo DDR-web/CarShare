@@ -1,12 +1,16 @@
 package com.example.ui.theme
 
+import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.example.ui.AppTheme
 
 data class ThemeTokens(
@@ -30,6 +34,39 @@ data class ThemeTokens(
     val isDark: Boolean = false,
     val appTheme: AppTheme = AppTheme.STANDARD
 ) {
+    val onPrimaryAccent: Color
+        get() = if (isDark) Color.Black else Color.White
+
+    val surfaceBorder: Color
+        get() = when (appTheme) {
+            AppTheme.STANDARD -> Color(0xFF0F172A).copy(alpha = 0.08f)
+            AppTheme.PRINCESS -> Color(0xFF831843).copy(alpha = 0.10f)
+            AppTheme.YELLOW_OLED -> Color(0xFFFFFFFF).copy(alpha = 0.12f)
+            AppTheme.DARK_BLUE -> Color(0xFF94A3B8).copy(alpha = 0.16f)
+        }
+
+    val hairlineColor: Color
+        get() = textSecondary.copy(alpha = if (isDark) 0.18f else 0.16f)
+
+    val subtleSurface: Color
+        get() = when (appTheme) {
+            AppTheme.STANDARD -> Color(0xFFEDF0F6)
+            AppTheme.PRINCESS -> Color(0xFFFDEEF3)
+            AppTheme.YELLOW_OLED -> Color(0xFF1F1F1F)
+            AppTheme.DARK_BLUE -> Color(0xFF1B2436)
+        }
+
+    val accentSoftBg: Color
+        get() = primaryAccent.copy(alpha = if (isDark) 0.16f else 0.10f)
+
+    val heroSpotColor: Color
+        get() = when (appTheme) {
+            AppTheme.STANDARD -> Color(0xFF10B981).copy(alpha = 0.18f)
+            AppTheme.PRINCESS -> Color(0xFFE91E63).copy(alpha = 0.18f)
+            AppTheme.YELLOW_OLED -> Color(0xFFFFDE03).copy(alpha = 0.18f)
+            AppTheme.DARK_BLUE -> Color(0xFF38BDF8).copy(alpha = 0.22f)
+        }
+
     companion object {
         fun forTheme(theme: AppTheme): ThemeTokens = when (theme) {
             AppTheme.STANDARD -> ThemeTokens(
@@ -168,6 +205,16 @@ fun CarShareTheme(
             onBackground = tokens.textPrimary,
             onSurface = tokens.textPrimary
         )
+    }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !tokens.isDark
+            controller.isAppearanceLightNavigationBars = !tokens.isDark
+        }
     }
 
     CompositionLocalProvider(LocalThemeTokens provides tokens) {

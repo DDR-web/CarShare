@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,17 +11,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,98 +40,109 @@ fun BottomNavBar(
 ) {
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
+    val dockShape = RoundedCornerShape(26.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        tokens.screenBackground.copy(alpha = 0.85f),
+                        tokens.screenBackground
+                    )
+                )
+            )
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Floating pill dock
-        Surface(
+        // Floating architectural pill dock
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
                 .shadow(
-                    elevation = 14.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    spotColor = Color.Black.copy(alpha = 0.12f)
-                ),
-            shape = RoundedCornerShape(32.dp),
-            color = tokens.bottomBarBg
+                    elevation = if (tokens.isDark) 18.dp else 12.dp,
+                    shape = dockShape,
+                    spotColor = Color.Black.copy(alpha = if (tokens.isDark) 0.65f else 0.14f)
+                )
+                .clip(dockShape)
+                .background(tokens.bottomBarBg)
+                .border(1.dp, tokens.surfaceBorder, dockShape)
+                .padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tokens.subtleSurface)
+                    .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(14.dp))
+                    .clickable {
+                        VibrationHelper.click(context)
+                        onSettingsClick()
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                // Settings icon button
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            VibrationHelper.click(context)
-                            onSettingsClick()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = tokens.bottomBarIcon,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                // Placeholder space for center button
-                Box(modifier = Modifier.size(56.dp))
-
-                // Fuel / Battery icon button
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            VibrationHelper.click(context)
-                            onEnergyClick()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (propulsionType == PropulsionType.BATTERY) {
-                            Icons.Default.BatteryChargingFull
-                        } else {
-                            Icons.Default.LocalGasStation
-                        },
-                        contentDescription = "Fuel or Battery",
-                        tint = tokens.bottomBarIcon,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = "Settings",
+                    tint = tokens.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
-        }
 
-        // Center Floating Action Button with +
-        FloatingActionButton(
-            onClick = {
-                VibrationHelper.click(context)
-                onAddBookingClick()
-            },
-            shape = CircleShape,
-            containerColor = tokens.primaryAccent,
-            contentColor = if (tokens.isDark) Color.Black else Color.White,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 8.dp),
-            modifier = Modifier.size(56.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Add Booking",
-                modifier = Modifier.size(28.dp)
-            )
+            // Elevated rounded-square central action button
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = RoundedCornerShape(18.dp),
+                        spotColor = tokens.primaryAccent.copy(alpha = 0.55f)
+                    )
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(tokens.primaryAccent)
+                    .clickable {
+                        VibrationHelper.click(context)
+                        onAddBookingClick()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Booking",
+                    tint = tokens.onPrimaryAccent,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tokens.subtleSurface)
+                    .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(14.dp))
+                    .clickable {
+                        VibrationHelper.click(context)
+                        onEnergyClick()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (propulsionType == PropulsionType.BATTERY) {
+                        Icons.Default.BatteryChargingFull
+                    } else {
+                        Icons.Default.LocalGasStation
+                    },
+                    contentDescription = "Fuel or Battery",
+                    tint = tokens.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }

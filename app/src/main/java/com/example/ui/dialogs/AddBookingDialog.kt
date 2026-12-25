@@ -176,18 +176,18 @@ fun AddBookingDialog(
     val context = LocalContext.current
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                .padding(horizontal = 4.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(tokens.cardBackground)
+                .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(26.dp))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp)
+                    .padding(22.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -276,21 +276,22 @@ fun AddBookingDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, tokens.timelineTrackColor, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(tokens.subtleSurface)
+                            .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(14.dp))
                             .clickable(enabled = !isReadOnly) {
                                 VibrationHelper.click(context)
                                 showStartTimePicker = true
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Column {
-                            Text(strings.startTime, fontSize = 11.sp, color = tokens.textSecondary)
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(strings.startTime.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = tokens.textSecondary)
+                            Spacer(modifier = Modifier.height(3.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp), tint = tokens.primaryAccent)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(startTime, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                                Text(startTime, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = tokens.textPrimary)
                             }
                         }
                     }
@@ -298,21 +299,22 @@ fun AddBookingDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, tokens.timelineTrackColor, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(tokens.subtleSurface)
+                            .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(14.dp))
                             .clickable(enabled = !isReadOnly) {
                                 VibrationHelper.click(context)
                                 showEndTimePicker = true
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Column {
-                            Text(strings.endTime, fontSize = 11.sp, color = tokens.textSecondary)
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(strings.endTime.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = tokens.textSecondary)
+                            Spacer(modifier = Modifier.height(3.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp), tint = tokens.primaryAccent)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(endTime, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                                Text(endTime, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = tokens.textPrimary)
                             }
                         }
                     }
@@ -435,9 +437,12 @@ fun AddBookingDialog(
                                 onDismiss()
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.primaryAccent,
+                                contentColor = tokens.onPrimaryAccent
+                            )
                         ) {
-                            Text(text = strings.close)
+                            Text(text = strings.close, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         OutlinedButton(
@@ -472,9 +477,12 @@ fun AddBookingDialog(
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = tokens.primaryAccent)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.primaryAccent,
+                                contentColor = tokens.onPrimaryAccent
+                            )
                         ) {
-                            Text(text = strings.save)
+                            Text(text = strings.save, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,56 +47,77 @@ fun SharedScheduleCard(
 ) {
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
+    val cardShape = RoundedCornerShape(24.dp)
+    val selectedDayCount = bookings.count {
+        com.example.ui.util.AvailabilityHelper.parseDate(it.data) == selectedDate
+    }
+    val subtitleEyebrow = when (selectedDayCount) {
+        0 -> if (strings.languageCode == "it") "NESSUN IMPEGNO" else "FREE DAY"
+        1 -> if (strings.languageCode == "it") "1 PRENOTAZIONE" else "1 BOOKING"
+        else -> if (strings.languageCode == "it") "$selectedDayCount PRENOTAZIONI" else "$selectedDayCount BOOKINGS"
+    }
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+            .padding(horizontal = 18.dp, vertical = 6.dp)
+            .clip(cardShape)
+            .background(tokens.cardBackground)
+            .border(1.dp, tokens.surfaceBorder, cardShape)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = strings.sharedSchedule,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.textPrimary
-                )
+                Column {
+                    Text(
+                        text = subtitleEyebrow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.4.sp,
+                        color = if (selectedDayCount > 0) tokens.primaryAccent else tokens.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = strings.sharedSchedule,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
+                        color = tokens.textPrimary
+                    )
+                }
 
                 if (onStatsClick != null) {
-                    val pillShape = RoundedCornerShape(50)
                     Row(
                         modifier = Modifier
-                            .clip(pillShape)
-                            .background(tokens.primaryAccent.copy(alpha = 0.12f))
-                            .border(1.dp, tokens.primaryAccent.copy(alpha = 0.35f), pillShape)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.accentSoftBg)
+                            .border(1.dp, tokens.primaryAccent.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                             .clickable {
                                 VibrationHelper.click(context)
                                 onStatsClick()
                             }
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.BarChart,
                             contentDescription = strings.statsButton,
                             tint = tokens.primaryAccent,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = strings.statsButton,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = tokens.primaryAccent
                         )
@@ -105,7 +125,7 @@ fun SharedScheduleCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             WeekStripView(
                 selectedDate = selectedDate,
@@ -113,7 +133,7 @@ fun SharedScheduleCard(
                 locale = java.util.Locale.forLanguageTag(strings.languageCode)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             TimelineView(
                 selectedDate = selectedDate,

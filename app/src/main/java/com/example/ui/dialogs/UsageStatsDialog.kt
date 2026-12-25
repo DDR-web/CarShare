@@ -123,8 +123,9 @@ fun UsageStatsDialog(
                 .padding(horizontal = 16.dp, vertical = 16.dp)
                 .heightIn(max = 760.dp),
             shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, tokens.surfaceBorder),
             colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = if (tokens.isDark) 0.dp else 4.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -141,8 +142,9 @@ fun UsageStatsDialog(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(CircleShape)
-                                .background(tokens.primaryAccent.copy(alpha = 0.14f)),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(tokens.accentSoftBg)
+                                .border(1.dp, tokens.primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
