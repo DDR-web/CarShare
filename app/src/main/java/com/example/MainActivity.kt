@@ -54,12 +54,12 @@ class MainActivity : ComponentActivity() {
             if (prefs.getBoolean("battery_opt_prompted", false)) return
             val pm = getSystemService(PowerManager::class.java) ?: return
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                prefs.edit().putBoolean("battery_opt_prompted", true).apply()
                 val intent = Intent(
                     Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     Uri.parse("package:$packageName")
                 )
                 startActivity(intent)
+                prefs.edit().putBoolean("battery_opt_prompted", true).apply()
             }
         } catch (_: Exception) {
             // Ignore if the OEM ROM does not support this intent

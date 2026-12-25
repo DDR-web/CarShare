@@ -284,8 +284,9 @@ fun GroupOnboardingScreen(
 
                             OutlinedTextField(
                                 value = codeInput,
-                                onValueChange = {
-                                    codeInput = it.uppercase().take(8)
+                                onValueChange = { raw ->
+                                    val extracted = InviteCodeHelper.extractCode(raw)
+                                    codeInput = extracted ?: raw.uppercase().take(64)
                                     localError = null
                                     onClearError()
                                 },

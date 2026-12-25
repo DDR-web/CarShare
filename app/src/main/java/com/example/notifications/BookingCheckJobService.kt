@@ -61,35 +61,35 @@ class BookingCheckJobService : JobService() {
             val store = BookingNotificationStore(context)
             val repository = FirebaseRepository()
             val effectiveUser = settings.currentDeviceUser?.takeIf { it.isNotBlank() }
-            val currentUid = repository.currentUid()
 
-            // 1 single read to check if anything changed since our last sync
-            val group = repository.getGroupOnce(groupId) ?: return
-            val lastSyncMs = store.lastBookingsUpdatedAtMs()
-            val remoteBookingsUpdatedAtMs = group.lastBookingsUpdatedAtMs
+            // 1 single read to check if anything changed since our last sync (also calls ensureSignedIn())
+            val remoteCursor = repository.getGroupLastBookingsCursor(groupId)
+            val currentUid = repository.currentUid()
+            val lastCursor = store.lastBookingsCursor()
 
             if (store.isSeeded &&
-                lastSyncMs > 0L &&
-                remoteBookingsUpdatedAtMs != null &&
-                remoteBookingsUpdatedAtMs <= lastSyncMs
+                lastCursor != null &&
+                remoteCursor != null &&
+                remoteCursor <= lastCursor
             ) {
                 return
             }
 
-            if (!store.isSeeded || lastSyncMs <= 0L) {
+            if (!store.isSeeded || lastCursor == null) {
                 val all = repository.getBookingsOnce(groupId)
-                val seedCursorMs = remoteBookingsUpdatedAtMs ?: System.currentTimeMillis()
+                val seedCursor = remoteCursor ?: com.example.data.SyncCursor.fromEpochMs(System.currentTimeMillis())
                 synchronized(BookingNotificationStore.syncLock) {
-                    store.markSeen(all, syncTimestampMs = seedCursorMs)
+                    store.markSeen(all)
+                    store.saveLastBookingsCursor(seedCursor)
                 }
                 return
             }
 
-            val delta = repository.getBookingsChangedSince(groupId, lastSyncMs)
-            val nextCursorMs = maxOf(
-                delta.maxUpdatedAtMs,
-                remoteBookingsUpdatedAtMs ?: 0L,
-                lastSyncMs
+            val delta = repository.getBookingsChangedSince(groupId, lastCursor)
+            val nextCursor = maxOf(
+                delta.maxUpdatedAtCursor ?: lastCursor,
+                remoteCursor ?: lastCursor,
+                lastCursor
             )
 
             synchronized(BookingNotificationStore.syncLock) {
@@ -124,8 +124,8 @@ class BookingCheckJobService : JobService() {
                 store.saveSnapshots(updatedSnapshots)
                 // Only advance the cursor once all detected events were delivered, so failed
                 // notifications get retried cleanly on the next check.
-                if (deliveredKeys.size == events.size && nextCursorMs > 0L) {
-                    store.saveLastBookingsUpdatedAtMs(nextCursorMs)
+                if (deliveredKeys.size == events.size && nextCursor > com.example.data.SyncCursor.ZERO) {
+                    store.saveLastBookingsCursor(nextCursor)
                 }
             }
         }

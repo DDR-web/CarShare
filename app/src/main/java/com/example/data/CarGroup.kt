@@ -35,7 +35,7 @@ data class CarGroup(
     fun toParkedLocation(): ParkedLocation? {
         val lat = parkedLat ?: return null
         val lon = parkedLon ?: return null
-        if (lat.isNaN() || lon.isNaN()) return null
+        if (!lat.isFinite() || !lon.isFinite()) return null
         return ParkedLocation(
             lat = lat,
             lon = lon,
@@ -73,11 +73,8 @@ object InviteCodeHelper {
      */
     fun extractCode(rawInput: String): String? {
         val trimmed = rawInput.trim()
-        val candidate = if (trimmed.contains("code=", ignoreCase = true)) {
-            trimmed.substringAfter("code=").substringBefore("&")
-        } else {
-            trimmed
-        }
+        val match = Regex("code=([^&\\s]+)", RegexOption.IGNORE_CASE).find(trimmed)
+        val candidate = match?.groupValues?.getOrNull(1) ?: trimmed
         val normalized = normalize(candidate)
         return normalized.takeIf { it.length == CODE_LENGTH && it.all { ch -> ch in 'A'..'Z' || ch in '0'..'9' } }
     }

@@ -112,7 +112,12 @@ fun ParkingFinderDialog(
     var selectedTab by remember { mutableStateOf(ParkingFinderTab.COMPASS) }
     var isPickingPin by remember { mutableStateOf(false) }
     var isMapInteracting by remember { mutableStateOf(false) }
-    var noteInput by remember(parkedLocation?.note) { mutableStateOf(parkedLocation?.note ?: "") }
+    var noteInput by remember { mutableStateOf(parkedLocation?.note ?: "") }
+    LaunchedEffect(parkedLocation?.note, isPickingPin) {
+        if (!isPickingPin) {
+            noteInput = parkedLocation?.note ?: ""
+        }
+    }
     var statusError by remember { mutableStateOf<String?>(null) }
 
     // Coordinates currently selected in the manual pin-picker
@@ -236,7 +241,7 @@ fun ParkingFinderDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSavingParking) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
@@ -304,14 +309,17 @@ fun ParkingFinderDialog(
                         }
                     }
 
-                    IconButton(onClick = {
-                        VibrationHelper.click(context)
-                        if (isPickingPin) {
-                            isPickingPin = false
-                        } else {
-                            onDismiss()
+                    IconButton(
+                        enabled = !isSavingParking,
+                        onClick = {
+                            VibrationHelper.click(context)
+                            if (isPickingPin) {
+                                isPickingPin = false
+                            } else {
+                                onDismiss()
+                            }
                         }
-                    }) {
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = strings.close,

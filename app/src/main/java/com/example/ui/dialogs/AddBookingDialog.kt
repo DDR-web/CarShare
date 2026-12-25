@@ -153,20 +153,20 @@ fun AddBookingDialog(
     val resolvedCurrentUser = currentDeviceUser?.takeIf { it.isNotBlank() } ?: allUsers.firstOrNull() ?: user1Name
     val isReadOnly = existingBooking != null && !BookingOwnership.canModify(existingBooking, resolvedCurrentUser, currentUid)
 
-    var dateStr by remember {
+    var dateStr by remember(existingBooking?.id, initialDate) {
         mutableStateOf(existingBooking?.data ?: initialDate.format(dateFormatter))
     }
-    var startTime by remember {
+    var startTime by remember(existingBooking?.id) {
         mutableStateOf(existingBooking?.oraInizio ?: "09:00")
     }
-    var endTime by remember {
+    var endTime by remember(existingBooking?.id) {
         mutableStateOf(existingBooking?.oraFine ?: "13:00")
     }
-    val defaultDriver = existingBooking?.conducente ?: (currentDeviceUser?.takeIf { allUsers.contains(it) } ?: allUsers.firstOrNull() ?: user1Name)
-    var driver by remember {
+    val defaultDriver = existingBooking?.conducente ?: (currentDeviceUser?.takeIf { cur -> allUsers.any { it.trim().equals(cur.trim(), ignoreCase = true) } } ?: allUsers.firstOrNull() ?: user1Name)
+    var driver by remember(existingBooking?.id) {
         mutableStateOf(defaultDriver)
     }
-    var notes by remember {
+    var notes by remember(existingBooking?.id) {
         mutableStateOf(existingBooking?.note ?: "")
     }
 
@@ -352,7 +352,7 @@ fun AddBookingDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         allUsers.forEach { u ->
-                            val isSelected = driver == u
+                            val isSelected = driver.trim().equals(u.trim(), ignoreCase = true)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -383,7 +383,7 @@ fun AddBookingDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         allUsers.forEach { u ->
-                            val isSelected = driver == u
+                            val isSelected = driver.trim().equals(u.trim(), ignoreCase = true)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))

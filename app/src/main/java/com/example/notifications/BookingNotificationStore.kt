@@ -45,11 +45,29 @@ class BookingNotificationStore(context: Context) {
 
     fun lastBookingsUpdatedAtMs(): Long = prefs.getLong(KEY_LAST_BOOKINGS_UPDATED_AT_MS, 0L)
 
-    fun saveLastBookingsUpdatedAtMs(epochMs: Long) {
-        if (epochMs <= 0L) return
+    fun lastBookingsCursor(): com.example.data.SyncCursor? {
+        if (prefs.contains(KEY_LAST_CURSOR_SEC)) {
+            val sec = prefs.getLong(KEY_LAST_CURSOR_SEC, 0L)
+            val ns = prefs.getInt(KEY_LAST_CURSOR_NS, 0)
+            if (sec > 0L || ns > 0) return com.example.data.SyncCursor(sec, ns)
+        }
+        val legacyMs = lastBookingsUpdatedAtMs()
+        return if (legacyMs > 0L) com.example.data.SyncCursor.fromEpochMs(legacyMs) else null
+    }
+
+    fun saveLastBookingsCursor(cursor: com.example.data.SyncCursor) {
+        if (cursor <= com.example.data.SyncCursor.ZERO) return
+        val epochMs = cursor.seconds * 1000L + (cursor.nanoseconds / 1_000_000L)
         prefs.edit {
+            putLong(KEY_LAST_CURSOR_SEC, cursor.seconds)
+            putInt(KEY_LAST_CURSOR_NS, cursor.nanoseconds)
             putLong(KEY_LAST_BOOKINGS_UPDATED_AT_MS, epochMs)
         }
+    }
+
+    fun saveLastBookingsUpdatedAtMs(epochMs: Long) {
+        if (epochMs <= 0L) return
+        saveLastBookingsCursor(com.example.data.SyncCursor.fromEpochMs(epochMs))
     }
 
     /** Replaces/merges the known snapshots with the ones currently on the server (used for seeding). */
@@ -90,7 +108,7 @@ class BookingNotificationStore(context: Context) {
     }
 
     fun upsertSnapshot(booking: Prenotazione) {
-        if (booking.id.isBlank()) return
+        if (booking.id.isBlank() || !isSeeded) return
         synchronized(syncLock) {
             val map = knownSnapshots().toMutableMap()
             map[booking.id] = BookingSnapshot.from(booking)
@@ -99,7 +117,7 @@ class BookingNotificationStore(context: Context) {
     }
 
     fun removeSnapshot(bookingId: String) {
-        if (bookingId.isBlank()) return
+        if (bookingId.isBlank() || !isSeeded) return
         synchronized(syncLock) {
             val map = knownSnapshots().toMutableMap()
             if (map.remove(bookingId) != null) {
@@ -129,6 +147,8 @@ class BookingNotificationStore(context: Context) {
                 remove(KEY_SNAPSHOTS)
                 remove(KEY_SEEDED)
                 remove(KEY_LAST_BOOKINGS_UPDATED_AT_MS)
+                remove(KEY_LAST_CURSOR_SEC)
+                remove(KEY_LAST_CURSOR_NS)
             }
         }
     }
@@ -139,5 +159,7 @@ class BookingNotificationStore(context: Context) {
         private const val KEY_SNAPSHOTS = "known_booking_snapshots"
         private const val KEY_SEEDED = "seeded"
         private const val KEY_LAST_BOOKINGS_UPDATED_AT_MS = "last_bookings_updated_at_ms"
+        private const val KEY_LAST_CURSOR_SEC = "last_bookings_cursor_sec"
+        private const val KEY_LAST_CURSOR_NS = "last_bookings_cursor_ns"
     }
 }

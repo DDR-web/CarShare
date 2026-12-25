@@ -117,6 +117,9 @@ object CompassSensorHelper {
         } else if (accelerometer != null && magnetometer != null) {
             sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_GAME)
             sensorManager.registerListener(listener, magnetometer, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            close()
+            return@callbackFlow
         }
 
         awaitClose {

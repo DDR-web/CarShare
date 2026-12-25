@@ -16,10 +16,31 @@ import kotlinx.coroutines.tasks.await
 import java.util.Date
 import java.util.UUID
 
+data class SyncCursor(
+    val seconds: Long,
+    val nanoseconds: Int = 0
+) : Comparable<SyncCursor> {
+    override fun compareTo(other: SyncCursor): Int {
+        val secCmp = seconds.compareTo(other.seconds)
+        return if (secCmp != 0) secCmp else nanoseconds.compareTo(other.nanoseconds)
+    }
+
+    fun toTimestamp(): Timestamp = Timestamp(seconds, nanoseconds)
+
+    companion object {
+        val ZERO = SyncCursor(0L, 0)
+        fun fromTimestamp(ts: Timestamp?): SyncCursor? =
+            ts?.let { SyncCursor(it.seconds, it.nanoseconds) }
+        fun fromEpochMs(epochMs: Long): SyncCursor =
+            if (epochMs <= 0L) ZERO else SyncCursor(epochMs / 1000L, ((epochMs % 1000L) * 1_000_000L).toInt())
+    }
+}
+
 data class BookingDeltaResult(
     val active: List<Prenotazione>,
     val deletedIds: Set<String>,
-    val maxUpdatedAtMs: Long
+    val maxUpdatedAtMs: Long,
+    val maxUpdatedAtCursor: SyncCursor? = null
 )
 
 class FirebaseRepository(
@@ -68,7 +89,7 @@ class FirebaseRepository(
             "inviteCode" to inviteCode,
             "ownerUid" to uid,
             "memberUids" to listOf(uid),
-            "users" to cleanedUsers,
+            "users" to cleanedUsers.map { it.take(80) }.take(20),
             "fuelLevel" to initialFuelLevel.coerceIn(0, 100),
             "carLocation" to defaultLocation.trim(),
             "carModelId" to carModelId,
@@ -76,9 +97,9 @@ class FirebaseRepository(
             "homeLat" to homeLat,
             "homeLon" to homeLon,
             "homeAddressHint" to homeAddressHint?.trim()?.takeIf { it.isNotEmpty() },
-            "lastBookingsUpdatedAt" to now,
+            "lastBookingsUpdatedAt" to FieldValue.serverTimestamp(),
             "createdAt" to now,
-            "updatedAt" to now
+            "updatedAt" to FieldValue.serverTimestamp()
         )
 
         val inviteData = hashMapOf<String, Any>(
@@ -214,22 +235,28 @@ class FirebaseRepository(
         return snap.documents.mapNotNull { it.toPrenotazione() }
     }
 
-    suspend fun getBookingsChangedSince(groupId: String, sinceEpochMs: Long): BookingDeltaResult {
+    suspend fun getGroupLastBookingsCursor(groupId: String): SyncCursor? {
         ensureSignedIn()
-        val cursor = Timestamp(Date(sinceEpochMs.coerceAtLeast(0L)))
+        val snap = db.collection(COLLECTION_GROUPS).document(groupId).get().await()
+        if (!snap.exists()) return null
+        return SyncCursor.fromTimestamp(snap.getTimestamp("lastBookingsUpdatedAt"))
+    }
+
+    suspend fun getBookingsChangedSince(groupId: String, sinceCursor: SyncCursor): BookingDeltaResult {
+        ensureSignedIn()
         val snap = db.collection(COLLECTION_GROUPS)
             .document(groupId)
             .collection(SUBCOLLECTION_BOOKINGS)
-            .whereGreaterThan("updatedAt", cursor)
+            .whereGreaterThan("updatedAt", sinceCursor.toTimestamp())
             .get()
             .await()
         val active = mutableListOf<Prenotazione>()
         val deletedIds = mutableSetOf<String>()
-        var maxUpdatedAt = sinceEpochMs
+        var maxCursor = sinceCursor
         for (doc in snap.documents) {
-            val updatedMs = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
-            if (updatedMs > maxUpdatedAt) {
-                maxUpdatedAt = updatedMs
+            val docCursor = SyncCursor.fromTimestamp(doc.getTimestamp("updatedAt"))
+            if (docCursor != null && docCursor > maxCursor) {
+                maxCursor = docCursor
             }
             if (doc.getBoolean("deleted") == true) {
                 val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
@@ -241,14 +268,18 @@ class FirebaseRepository(
         return BookingDeltaResult(
             active = active,
             deletedIds = deletedIds,
-            maxUpdatedAtMs = maxUpdatedAt
+            maxUpdatedAtMs = maxCursor.seconds * 1000L + (maxCursor.nanoseconds / 1_000_000L),
+            maxUpdatedAtCursor = maxCursor
         )
     }
 
+    suspend fun getBookingsChangedSince(groupId: String, sinceEpochMs: Long): BookingDeltaResult =
+        getBookingsChangedSince(groupId, SyncCursor.fromEpochMs(sinceEpochMs))
+
     suspend fun addBooking(groupId: String, p: Prenotazione) {
         val uid = ensureSignedIn()
-        val now = Timestamp.now()
-        val data = hashMapOf(
+        val serverNow = FieldValue.serverTimestamp()
+        val data = hashMapOf<String, Any>(
             "id" to p.id,
             "data" to p.data,
             "oraInizio" to p.oraInizio,
@@ -257,44 +288,44 @@ class FirebaseRepository(
             "note" to p.note,
             "deleted" to false,
             "createdByUid" to uid,
-            "updatedAt" to now
+            "updatedAt" to serverNow
         )
         val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
         val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(p.id)
         val batch = db.batch()
         batch.set(bookingRef, data)
-        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to serverNow, "updatedAt" to serverNow))
         batch.commit().await()
     }
 
     suspend fun updateBooking(groupId: String, p: Prenotazione) {
         ensureSignedIn()
-        val now = Timestamp.now()
-        val updates = mapOf(
+        val serverNow = FieldValue.serverTimestamp()
+        val updates = mapOf<String, Any>(
             "data" to p.data,
             "oraInizio" to p.oraInizio,
             "oraFine" to p.oraFine,
             "conducente" to p.conducente,
             "note" to p.note,
             "deleted" to false,
-            "updatedAt" to now
+            "updatedAt" to serverNow
         )
         val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
         val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(p.id)
         val batch = db.batch()
         batch.update(bookingRef, updates)
-        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to serverNow, "updatedAt" to serverNow))
         batch.commit().await()
     }
 
     suspend fun deleteBooking(groupId: String, bookingId: String) {
         ensureSignedIn()
-        val now = Timestamp.now()
+        val serverNow = FieldValue.serverTimestamp()
         val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
         val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(bookingId)
         val batch = db.batch()
-        batch.update(bookingRef, mapOf("deleted" to true, "updatedAt" to now))
-        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.update(bookingRef, mapOf("deleted" to true, "updatedAt" to serverNow))
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to serverNow, "updatedAt" to serverNow))
         batch.commit().await()
     }
 
@@ -386,6 +417,7 @@ class FirebaseRepository(
         parkedAt: Long
     ) {
         ensureSignedIn()
+        require(lat.isFinite() && lon.isFinite()) { "Coordinates must be finite numbers" }
         val safeLat = lat.coerceIn(-90.0, 90.0)
         val safeLon = lon.coerceIn(-180.0, 180.0)
         db.collection(COLLECTION_GROUPS)
@@ -429,7 +461,8 @@ class FirebaseRepository(
         propulsionType: PropulsionType
     ) {
         ensureSignedIn()
-        val cleaned = users.map { it.trim() }.filter { it.isNotBlank() }
+        val cleaned = users.map { it.trim().take(80) }.filter { it.isNotBlank() }.take(20)
+        require(cleaned.isNotEmpty()) { "At least one driver name is required" }
         db.collection(COLLECTION_GROUPS)
             .document(groupId)
             .update(
@@ -450,12 +483,16 @@ class FirebaseRepository(
         addressHint: String?
     ) {
         ensureSignedIn()
+        require(lat == null || lat.isFinite()) { "Latitude must be finite" }
+        require(lon == null || lon.isFinite()) { "Longitude must be finite" }
+        val safeLat = lat?.coerceIn(-90.0, 90.0)
+        val safeLon = lon?.coerceIn(-180.0, 180.0)
         db.collection(COLLECTION_GROUPS)
             .document(groupId)
             .update(
                 mapOf(
-                    "homeLat" to lat,
-                    "homeLon" to lon,
+                    "homeLat" to safeLat,
+                    "homeLon" to safeLon,
                     "homeAddressHint" to addressHint?.trim()?.takeIf { it.isNotEmpty() }?.take(120),
                     "updatedAt" to Timestamp.now()
                 )

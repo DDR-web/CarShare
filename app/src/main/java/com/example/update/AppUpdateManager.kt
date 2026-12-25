@@ -204,7 +204,8 @@ object AppUpdateManager {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         // Clean up any older cached APKs
         updatesDir.listFiles()?.forEach { it.delete() }
-        val targetFile = File(updatesDir, "carshare-${release.versionName}.apk")
+        val safeVersion = release.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "update" }
+        val targetFile = File(updatesDir, "carshare-$safeVersion.apk")
 
         var connection: HttpURLConnection? = null
         try {
@@ -254,9 +255,12 @@ object AppUpdateManager {
     }.flowOn(Dispatchers.IO)
 
     private fun openFollowingRedirects(startUrl: String, maxRedirects: Int = 5): HttpURLConnection {
-        var currentUrl = startUrl
+        var currentUrl = URL(startUrl)
         repeat(maxRedirects) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            if (!currentUrl.protocol.equals("https", ignoreCase = true)) {
+                throw SecurityException("Refusing non-HTTPS APK download redirect")
+            }
+            val conn = (currentUrl.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = 30_000
@@ -266,16 +270,15 @@ object AppUpdateManager {
             if (code in 300..399) {
                 val next = conn.getHeaderField("Location")
                 conn.disconnect()
-                if (next.isNullOrBlank()) return conn
-                currentUrl = next
+                if (next.isNullOrBlank()) {
+                    throw java.io.IOException("Redirect response missing Location header (HTTP $code)")
+                }
+                currentUrl = URL(currentUrl, next)
             } else {
                 return conn
             }
         }
-        return (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = 30_000
-        }
+        throw java.io.IOException("Too many redirects while downloading APK")
     }
 
     fun canInstallPackages(context: Context): Boolean {

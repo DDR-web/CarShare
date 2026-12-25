@@ -369,10 +369,8 @@ service cloud.firestore {
                     uidUnchanged() &&
                     isOwner(request.resource.data.createdByUid) &&
                     !exists(/databases/$(database)/documents/invites/$(inviteCode)) &&
-                    (
-                      !existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)) ||
-                      isGroupAdminDoc(getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data)
-                    );
+                    existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)) &&
+                    isGroupAdminDoc(getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data);
 
       allow update: if false;
 

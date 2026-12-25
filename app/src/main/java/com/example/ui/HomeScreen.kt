@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,7 @@ fun HomeScreen(
     val groupMemberUids by viewModel.groupMemberUids.collectAsState()
     val groupOwnerUid by viewModel.groupOwnerUid.collectAsState()
     val currentUid by viewModel.currentUid.collectAsState()
-    val canManageGroup = currentUid != null && (groupOwnerUid == null || groupOwnerUid == currentUid)
+    val canManageGroup = currentUid != null && groupOwnerUid == currentUid
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val updateDownloadState by viewModel.updateDownloadState.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
@@ -146,15 +147,18 @@ fun HomeScreen(
         return
     }
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showProfileDialog by remember { mutableStateOf(false) }
-    var showFuelDialog by remember { mutableStateOf(false) }
-    var showAddBookingDialog by remember { mutableStateOf(false) }
-    var showShareGroupDialog by remember { mutableStateOf(false) }
-    var showStatsDialog by remember { mutableStateOf(false) }
-    var showParkingDialog by remember { mutableStateOf(false) }
+    var selectedDateEpochDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    val selectedDate = LocalDate.ofEpochDay(selectedDateEpochDay)
+    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showProfileDialog by rememberSaveable { mutableStateOf(false) }
+    var showFuelDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddBookingDialog by rememberSaveable { mutableStateOf(false) }
+    var showShareGroupDialog by rememberSaveable { mutableStateOf(false) }
+    var showStatsDialog by rememberSaveable { mutableStateOf(false) }
+    var showParkingDialog by rememberSaveable { mutableStateOf(false) }
     var bookingToEdit by remember { mutableStateOf<Prenotazione?>(null) }
+    var hasRequestedPermissions by rememberSaveable { mutableStateOf(false) }
+    var lastSmartTagPref by rememberSaveable { mutableStateOf(settings.useSmartTag) }
 
     var saveConfirmationMessage by remember { mutableStateOf<String?>(null) }
 
@@ -169,6 +173,11 @@ fun HomeScreen(
     }
 
     LaunchedEffect(settings.useSmartTag) {
+        val toggledOn = settings.useSmartTag && !lastSmartTagPref
+        lastSmartTagPref = settings.useSmartTag
+        if (hasRequestedPermissions && !toggledOn) return@LaunchedEffect
+        hasRequestedPermissions = true
+
         val perms = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -215,7 +224,7 @@ fun HomeScreen(
                     showParkingDialog = true
                 },
                 onRetryClick = { viewModel.fetchPrenotazioni() },
-                onDateSelected = { selectedDate = it },
+                onDateSelected = { selectedDateEpochDay = it.toEpochDay() },
                 onBookingClick = { booking ->
                     bookingToEdit = booking
                     showAddBookingDialog = true

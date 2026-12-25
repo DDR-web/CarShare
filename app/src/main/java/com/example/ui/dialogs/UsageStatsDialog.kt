@@ -526,7 +526,7 @@ private fun DriverAvatarCircle(
     val localBmp = remember(localPhotoUri) {
         if (!localPhotoUri.isNullOrBlank()) ProfilePhotoHelper.loadThumbnail(localPhotoUri, maxDim = 128) else null
     }
-    val syncedBmp = remember(syncedPhotoBase64) {
+    val syncedBmp = remember(syncedPhotoBase64, localBmp) {
         if (localBmp == null && !syncedPhotoBase64.isNullOrBlank()) {
             ProfilePhotoHelper.decodeBase64Thumbnail(syncedPhotoBase64)
         } else null

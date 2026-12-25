@@ -177,7 +177,7 @@ fun UpdateDialog(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "v$currentVersion  →  v${release.versionName}",
+                        text = "v${currentVersion.removePrefix("v")}  →  v${release.versionName.removePrefix("v")}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = tokens.primaryAccent

@@ -14,18 +14,21 @@ object ProfilePhotoHelper {
     private const val MAX_BASE64_LENGTH = 42_000
 
     fun savePhotoFromUri(context: Context, sourceUri: Uri): String? {
+        val destFile = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
         return try {
-            // Clean up old avatar files in internal storage
-            context.filesDir.listFiles { file -> file.name.startsWith("profile_avatar_") }?.forEach { it.delete() }
-
-            val destFile = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            val input = context.contentResolver.openInputStream(sourceUri) ?: return null
+            input.use { stream ->
                 destFile.outputStream().use { output ->
-                    input.copyTo(output)
+                    stream.copyTo(output)
                 }
             }
+            // Clean up old avatar files only after the new copy succeeds
+            context.filesDir.listFiles { file ->
+                file.name.startsWith("profile_avatar_") && file.name != destFile.name
+            }?.forEach { it.delete() }
             destFile.absolutePath
         } catch (_: Throwable) {
+            destFile.delete()
             null
         }
     }
@@ -46,8 +49,8 @@ object ProfilePhotoHelper {
             val cropY = (raw.height - side) / 2
             val square = Bitmap.createBitmap(raw, cropX, cropY, side, side)
             val scaled = Bitmap.createScaledBitmap(square, maxDim, maxDim, true)
-            if (square !== raw) square.recycle()
-            if (scaled !== raw) raw.recycle()
+            if (square !== raw && square !== scaled) square.recycle()
+            if (raw !== scaled) raw.recycle()
 
             var q = quality
             var encoded: String? = null

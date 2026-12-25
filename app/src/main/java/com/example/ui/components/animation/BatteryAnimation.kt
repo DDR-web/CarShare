@@ -65,7 +65,7 @@ fun BatteryAnimation(
     val clampedStart = initialLevel.coerceIn(0, 100)
     val clampedTarget = targetLevel.coerceIn(0, 100)
     val animatedLevel = remember(clampedStart, direction) { Animatable(clampedStart.toFloat()) }
-    var lastHapticStep by remember { mutableIntStateOf(clampedStart / 15) }
+    var lastHapticStep by remember(clampedStart, direction) { mutableIntStateOf(clampedStart / 15) }
 
     LaunchedEffect(clampedTarget, direction) {
         if (direction == AnimationDirection.SAME) {

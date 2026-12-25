@@ -71,8 +71,14 @@ object UsageStatsCalculator {
             }
         }
 
-        // Seed accumulator with all configured users so everyone appears cleanly in the stats
-        val cleanedUsers = allUsers.map { it.trim() }.filter { it.isNotEmpty() }
+        // Seed accumulator with all configured users (deduplicated case-insensitively)
+        val cleanedUsers = mutableListOf<String>()
+        for (raw in allUsers) {
+            val trimmed = raw.trim()
+            if (trimmed.isNotEmpty() && cleanedUsers.none { it.equals(trimmed, ignoreCase = true) }) {
+                cleanedUsers.add(trimmed)
+            }
+        }
         val minutesByDriver = LinkedHashMap<String, Long>()
         val countByDriver = LinkedHashMap<String, Int>()
         val indexByDriver = LinkedHashMap<String, Int>()

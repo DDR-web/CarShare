@@ -71,7 +71,7 @@ fun ShareGroupDialog(
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
     val onAccent = if (tokens.isDark) Color.Black else Color.White
-    var copied by remember { mutableStateOf(false) }
+    var copied by remember(inviteCode) { mutableStateOf(false) }
     var showRotateConfirm by remember { mutableStateOf(false) }
     var memberToRemove by remember { mutableStateOf<String?>(null) }
 

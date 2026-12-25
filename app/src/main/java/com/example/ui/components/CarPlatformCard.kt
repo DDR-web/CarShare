@@ -126,6 +126,7 @@ fun CarPlatformCard(
                         }
 
                         val pillColor = when {
+                            energyLevel == null -> tokens.textSecondary
                             level > 50 -> tokens.statusGreen
                             level > 20 -> Color(0xFFF59E0B)
                             else -> tokens.statusRed

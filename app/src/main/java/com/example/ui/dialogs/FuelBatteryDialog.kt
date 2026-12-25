@@ -69,7 +69,7 @@ fun FuelBatteryDialog(
 ) {
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
-    var currentLevel by remember { mutableIntStateOf(initialLevel.coerceIn(0, 100)) }
+    var currentLevel by remember(initialLevel) { mutableIntStateOf(initialLevel.coerceIn(0, 100)) }
     var isSaving by remember { mutableStateOf(false) }
     var saveDirection by remember { mutableStateOf(AnimationDirection.SAME) }
 

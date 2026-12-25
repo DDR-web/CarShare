@@ -53,8 +53,8 @@ fun DashboardFuelGauge(
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
 
-    val animatedLevel = remember { Animatable(initialLevel.toFloat()) }
-    var lastSegmentCount by remember { mutableIntStateOf(DashboardFuelGaugeUtils.calculateActiveSegments(initialLevel)) }
+    val animatedLevel = remember(initialLevel) { Animatable(initialLevel.toFloat()) }
+    var lastSegmentCount by remember(initialLevel) { mutableIntStateOf(DashboardFuelGaugeUtils.calculateActiveSegments(initialLevel)) }
 
     LaunchedEffect(targetLevel) {
         animatedLevel.animateTo(

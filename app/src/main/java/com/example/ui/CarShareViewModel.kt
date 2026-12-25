@@ -28,6 +28,7 @@ import com.example.update.UpdateCheckResult
 import com.example.update.UpdateDownloadState
 import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.util.UUID
@@ -143,10 +145,28 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setLanguage(lang: String) {
+        val oldDefault = AppStrings.forLanguage(settings.value.language).defaultLocation
         settingsManager.updateLanguage(lang)
+        val newDefault = AppStrings.forLanguage(lang).defaultLocation
+        if (_parkedLocation.value == null && _currentLocation.value == oldDefault) {
+            _currentLocation.value = newDefault
+        }
     }
 
-    fun configureFirebase(config: FirebaseConfig) {
+    private fun clearGroupRuntimeState() {
+        notificationStore.reset()
+        _fuelLevel.value = null
+        _groupMemberUids.value = emptyList()
+        _groupOwnerUid.value = null
+        latestGroupBookingsUpdatedAtMs = null
+        latestSharedLocation = null
+        _parkedLocation.value = null
+        _currentLocation.value = AppStrings.forLanguage(settings.value.language).defaultLocation
+        _driverProfiles.value = emptyList()
+        _uiState.value = UiState.Success(emptyList())
+    }
+
+    fun configureFirebase(config: FirebaseConfig): Boolean {
         val ok = FirebaseRuntimeManager.saveAndInitialize(getApplication(), config)
         if (ok) {
             _isFirebaseConfigured.value = true
@@ -156,14 +176,15 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                 startPolling()
             }
         }
+        return ok
     }
 
     fun resetFirebaseConfig() {
         stopPolling()
         settingsManager.clearGroup()
         FirebaseRuntimeManager.clearSavedConfig(getApplication())
-        _fuelLevel.value = null
-        _uiState.value = UiState.Success(emptyList())
+        clearGroupRuntimeState()
+        _currentUid.value = null
         _isFirebaseConfigured.value = FirebaseRuntimeManager.ensureInitialized(getApplication())
     }
 
@@ -208,8 +229,13 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                 groupJob.join()
                 bookingsJob.join()
                 profilesJob.join()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 recordNonFatal(e)
+                if (_uiState.value !is UiState.Success) {
+                    _uiState.value = UiState.Error(e.localizedMessage ?: "Errore di connessione")
+                }
             }
         }
     }
@@ -236,9 +262,9 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
         val parked = group.toParkedLocation()
         _parkedLocation.value = parked
-        if (parked != null && parked.address.isNotBlank()) {
-            _currentLocation.value = parked.address
-        }
+        _currentLocation.value = parked?.address?.takeIf { it.isNotBlank() }
+            ?: group.carLocation.takeIf { it.isNotBlank() }
+            ?: AppStrings.forLanguage(settings.value.language).defaultLocation
         val current = settings.value
         val changed = current.allUsers != group.users ||
             current.carModelId != group.carModelId ||
@@ -293,7 +319,10 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 recordNonFatal(e)
                 val strings = AppStrings.forLanguage(settings.value.language)
-                _onboardingError.value = strings.groupNotFound
+                _onboardingError.value = when (e) {
+                    is IllegalArgumentException, is IllegalStateException -> strings.groupNotFound
+                    else -> e.localizedMessage ?: strings.groupNotFound
+                }
             } finally {
                 _isOnboardingBusy.value = false
             }
@@ -302,6 +331,7 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
     fun completeGroupSelection(group: CarGroup, selectedDeviceUser: String) {
         stopPolling()
+        clearGroupRuntimeState()
         settingsManager.applyGroup(group, selectedDeviceUser)
         _fuelLevel.value = group.fuelLevel
         _groupMemberUids.value = group.memberUids
@@ -309,6 +339,11 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         _currentUid.value = repository.currentUid() ?: _currentUid.value
         latestGroupBookingsUpdatedAtMs = group.lastBookingsUpdatedAtMs
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
+        val parked = group.toParkedLocation()
+        _parkedLocation.value = parked
+        _currentLocation.value = parked?.address?.takeIf { it.isNotBlank() }
+            ?: group.carLocation.takeIf { it.isNotBlank() }
+            ?: AppStrings.forLanguage(settings.value.language).defaultLocation
         fetchPrenotazioni()
         startPolling()
         viewModelScope.launch {
@@ -318,16 +353,16 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
     fun rotateInviteCode(onResult: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
-            val currentSettings = settings.value
-            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
-            val oldCode = currentSettings.inviteCode?.takeIf { it.isNotBlank() }
+            val initialSettings = settings.value
+            val groupId = initialSettings.groupId?.takeIf { it.isNotBlank() }
+            val oldCode = initialSettings.inviteCode?.takeIf { it.isNotBlank() }
             if (groupId == null || oldCode == null) {
                 onResult?.invoke(false)
                 return@launch
             }
             try {
                 val newCode = repository.rotateInviteCode(groupId, oldCode)
-                settingsManager.updateSettings(currentSettings.copy(inviteCode = newCode))
+                settingsManager.updateSettings(settings.value.copy(inviteCode = newCode))
                 onResult?.invoke(true)
             } catch (e: Exception) {
                 recordNonFatal(e)
@@ -361,14 +396,8 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             if (!groupId.isNullOrBlank()) {
                 repository.leaveGroup(groupId)
             }
-            notificationStore.reset()
             settingsManager.clearGroup()
-            _fuelLevel.value = null
-            _groupMemberUids.value = emptyList()
-            _groupOwnerUid.value = null
-            latestGroupBookingsUpdatedAtMs = null
-            _driverProfiles.value = emptyList()
-            _uiState.value = UiState.Success(emptyList())
+            clearGroupRuntimeState()
             onFinished?.invoke()
         }
     }
@@ -765,30 +794,34 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             }
             _isRefreshing.value = true
             try {
-                val bookingsDeferred = async { repository.getBookingsOnce(groupId) }
-                val groupDeferred = async { repository.getGroupOnce(groupId) }
+                supervisorScope {
+                    val bookingsDeferred = async { repository.getBookingsOnce(groupId) }
+                    val groupDeferred = async { repository.getGroupOnce(groupId) }
 
-                var currentList: List<Prenotazione>? = null
-                try {
-                    val list = bookingsDeferred.await()
-                    currentList = list
-                    processBookingsAndNotify(list)
-                    _uiState.value = UiState.Success(list)
-                } catch (e: Exception) {
-                    recordNonFatal(e)
-                    _uiState.value = UiState.Error(e.localizedMessage ?: "Errore nel caricamento")
-                }
-
-                try {
-                    groupDeferred.await()?.let { applyRemoteGroupState(it) }
-                } catch (e: Exception) {
-                    recordNonFatal(e)
-                }
-
-                if (currentList != null) {
+                    var currentList: List<Prenotazione>? = null
                     try {
-                        resolveAndSyncLocation(currentList)
-                    } catch (_: Exception) {}
+                        val list = bookingsDeferred.await()
+                        currentList = list
+                        processBookingsAndNotify(list)
+                        _uiState.value = UiState.Success(list)
+                    } catch (e: Exception) {
+                        recordNonFatal(e)
+                        if (_uiState.value !is UiState.Success) {
+                            _uiState.value = UiState.Error(e.localizedMessage ?: "Errore nel caricamento")
+                        }
+                    }
+
+                    try {
+                        groupDeferred.await()?.let { applyRemoteGroupState(it) }
+                    } catch (e: Exception) {
+                        recordNonFatal(e)
+                    }
+
+                    if (currentList != null) {
+                        try {
+                            resolveAndSyncLocation(currentList)
+                        } catch (_: Exception) {}
+                    }
                 }
             } finally {
                 _isRefreshing.value = false
@@ -825,6 +858,7 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                     onFinished?.invoke(true)
                 } catch (e: Exception) {
                     recordNonFatal(e)
+                    settingsManager.updateSettings(oldSettings)
                     onFinished?.invoke(false)
                 }
             }
@@ -922,13 +956,11 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                 _currentUid.value = uid
                 val id = UUID.randomUUID().toString().take(8)
                 val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note, createdByUid = uid)
-                // Pre-register our own newly created booking snapshot so this device doesn't notify itself
-                notificationStore.upsertSnapshot(p)
                 repository.addBooking(groupId, p)
+                notificationStore.upsertSnapshot(p)
                 onResult?.invoke(true)
             } catch (e: Exception) {
                 recordNonFatal(e)
-                _uiState.value = UiState.Error(e.localizedMessage ?: "Errore nell'aggiunta della prenotazione")
                 onResult?.invoke(false)
             }
         }
@@ -952,12 +984,11 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             try {
-                notificationStore.removeSnapshot(id)
                 repository.deleteBooking(groupId, id)
+                notificationStore.removeSnapshot(id)
                 onResult?.invoke(true)
             } catch (e: Exception) {
                 recordNonFatal(e)
-                _uiState.value = UiState.Error(e.localizedMessage ?: "Errore nell'eliminazione della prenotazione")
                 onResult?.invoke(false)
             }
         }
@@ -1002,12 +1033,11 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             }
             try {
                 val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note, createdByUid = existing?.createdByUid ?: uid.orEmpty())
-                notificationStore.upsertSnapshot(p)
                 repository.updateBooking(groupId, p)
+                notificationStore.upsertSnapshot(p)
                 onResult?.invoke(true)
             } catch (e: Exception) {
                 recordNonFatal(e)
-                _uiState.value = UiState.Error(e.localizedMessage ?: "Errore nella modifica della prenotazione")
                 onResult?.invoke(false)
             }
         }

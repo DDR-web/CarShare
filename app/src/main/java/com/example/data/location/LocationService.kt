@@ -280,9 +280,22 @@ object LocationService {
         return try {
             val geocoder = Geocoder(context, Locale.getDefault())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                suspendCancellableCoroutine<List<Address>?> { cont ->
-                    geocoder.getFromLocation(lat, lon, 1) { addrs ->
-                        if (cont.isActive) cont.resume(addrs)
+                withTimeoutOrNull(5000L) {
+                    suspendCancellableCoroutine<List<Address>?> { cont ->
+                        geocoder.getFromLocation(
+                            lat,
+                            lon,
+                            1,
+                            object : Geocoder.GeocodeListener {
+                                override fun onGeocode(addresses: MutableList<Address>) {
+                                    if (cont.isActive) cont.resume(addresses)
+                                }
+
+                                override fun onError(errorMessage: String?) {
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            }
+                        )
                     }
                 }?.firstOrNull()
             } else {

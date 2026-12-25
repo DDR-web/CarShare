@@ -162,9 +162,7 @@ class SettingsManager(context: Context) {
     fun applyGroup(group: CarGroup, selectedDeviceUser: String? = null) {
         val current = _settings.value
         val cleanedUsers = group.users.map { it.trim() }.filter { it.isNotBlank() }
-        val finalUsers = if (cleanedUsers.size < 2) {
-            cleanedUsers + listOf("Sarah", "Tom").drop(cleanedUsers.size)
-        } else cleanedUsers
+        val finalUsers = cleanedUsers.ifEmpty { listOf("Sarah", "Tom") }
         val candidateDev = selectedDeviceUser ?: current.currentDeviceUser
         val safeDev = if (candidateDev != null && finalUsers.any { it.equals(candidateDev, ignoreCase = true) }) {
             finalUsers.first { it.equals(candidateDev, ignoreCase = true) }
@@ -211,9 +209,7 @@ class SettingsManager(context: Context) {
 
     fun updateAllUsers(users: List<String>) {
         val cleaned = users.map { it.trim() }.filter { it.isNotBlank() }
-        val finalUsers = if (cleaned.size < 2) {
-            cleaned + listOf("Sarah", "Tom").drop(cleaned.size)
-        } else cleaned
+        val finalUsers = cleaned.ifEmpty { listOf("Sarah", "Tom") }
         val currentDev = _settings.value.currentDeviceUser
         val safeDev = if (currentDev != null && !finalUsers.contains(currentDev)) finalUsers.firstOrNull() else currentDev
         updateSettings(_settings.value.withUsers(finalUsers).copy(currentDeviceUser = safeDev))
