@@ -15,6 +15,7 @@ data class ParkedLocation(
 data class CarGroup(
     val groupId: String,
     val inviteCode: String,
+    val ownerUid: String? = null,
     val memberUids: List<String> = emptyList(),
     val users: List<String> = listOf("Sarah", "Tom"),
     val fuelLevel: Int = 50,
@@ -28,7 +29,8 @@ data class CarGroup(
     val parkedLon: Double? = null,
     val parkedNote: String = "",
     val parkedBy: String = "",
-    val parkedAt: Long? = null
+    val parkedAt: Long? = null,
+    val lastBookingsUpdatedAtMs: Long? = null
 ) {
     fun toParkedLocation(): ParkedLocation? {
         val lat = parkedLat ?: return null

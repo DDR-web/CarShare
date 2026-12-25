@@ -86,6 +86,10 @@ fun HomeScreen(
     val onboardingError by viewModel.onboardingError.collectAsState()
     val isFirebaseConfigured by viewModel.isFirebaseConfigured.collectAsState()
     val driverProfiles by viewModel.driverProfiles.collectAsState()
+    val groupMemberUids by viewModel.groupMemberUids.collectAsState()
+    val groupOwnerUid by viewModel.groupOwnerUid.collectAsState()
+    val currentUid by viewModel.currentUid.collectAsState()
+    val canManageGroup = currentUid != null && (groupOwnerUid == null || groupOwnerUid == currentUid)
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val updateDownloadState by viewModel.updateDownloadState.collectAsState()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
@@ -313,13 +317,16 @@ fun HomeScreen(
             }
 
             if (showAddBookingDialog) {
+                val currentBookings = (uiState as? UiState.Success)?.prenotazioni.orEmpty()
                 AddBookingDialog(
                     initialDate = selectedDate,
                     existingBooking = bookingToEdit,
+                    existingBookings = currentBookings,
                     user1Name = settings.user1Name,
                     user2Name = settings.user2Name,
                     allUsers = settings.allUsers,
                     currentDeviceUser = settings.currentDeviceUser,
+                    currentUid = currentUid,
                     strings = strings,
                     onSave = { data, oraInizio, oraFine, conducente, note ->
                         val existing = bookingToEdit
@@ -360,7 +367,24 @@ fun HomeScreen(
             if (showShareGroupDialog && !settings.inviteCode.isNullOrBlank()) {
                 ShareGroupDialog(
                     inviteCode = settings.inviteCode.orEmpty(),
+                    memberUids = groupMemberUids,
+                    currentUid = currentUid,
+                    canManageGroup = canManageGroup,
                     strings = strings,
+                    onRotateInviteCode = {
+                        viewModel.rotateInviteCode { success ->
+                            if (success) {
+                                saveConfirmationMessage = strings.inviteCodeRotated
+                            }
+                        }
+                    },
+                    onRemoveMember = { targetUid ->
+                        viewModel.removeMember(targetUid) { success ->
+                            if (success) {
+                                saveConfirmationMessage = strings.deviceRemoved
+                            }
+                        }
+                    },
                     onDismiss = { showShareGroupDialog = false }
                 )
             }

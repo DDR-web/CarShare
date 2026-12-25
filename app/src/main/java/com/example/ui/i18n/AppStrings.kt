@@ -61,10 +61,13 @@ interface AppStrings {
 
     val notificationChannelName: String
     val newBookingTitle: String
+    val updatedBookingTitle: String
+    val deletedBookingTitle: String
     val notificationPermissionHint: String
 
     val invalidDateError: String
     val invalidTimeRangeError: String
+    val overlappingBookingError: String
     val profileUpdated: String
     val settingsSaved: String
     val bookingCreated: String
@@ -100,6 +103,17 @@ interface AppStrings {
     val shareQrHint: String
     val copyCode: String
     val codeCopied: String
+    val rotateInviteCode: String
+    val rotateInviteCodeConfirmTitle: String
+    val rotateInviteCodeConfirmMessage: String
+    val inviteCodeRotated: String
+    val connectedDevicesTitle: String
+    val thisDeviceLabel: String
+    val removeDeviceAction: String
+    val removeDeviceConfirmTitle: String
+    val removeDeviceConfirmMessage: String
+    val deviceRemoved: String
+    fun connectedDevicesCount(count: Int, max: Int): String
     val setHomeGarageHere: String
     val homeGarageSet: String
     val homeGarageRemoved: String
@@ -200,6 +214,8 @@ interface AppStrings {
     fun parkedByLabel(name: String, timeText: String): String
 
     fun newBookingText(who: String, date: String, startTime: String, endTime: String): String
+    fun updatedBookingText(who: String, date: String, startTime: String, endTime: String): String
+    fun deletedBookingText(who: String, date: String, startTime: String, endTime: String): String
     fun greeting(userName: String): String
     fun greeting(user1: String, user2: String): String = greeting(user1)
 
@@ -273,10 +289,13 @@ object ItalianStrings : AppStrings {
 
     override val notificationChannelName: String = "Nuove prenotazioni"
     override val newBookingTitle: String = "Nuova prenotazione auto"
+    override val updatedBookingTitle: String = "Prenotazione modificata"
+    override val deletedBookingTitle: String = "Prenotazione cancellata"
     override val notificationPermissionHint: String = "Consenti le notifiche per sapere quando l'auto viene prenotata"
 
     override val invalidDateError: String = "Inserisci una data valida (es. GG/MM/AAAA)"
     override val invalidTimeRangeError: String = "L'ora di fine deve essere successiva all'ora di inizio"
+    override val overlappingBookingError: String = "Esiste già una prenotazione sovrapposta in questa fascia oraria"
     override val profileUpdated: String = "Profilo aggiornato"
     override val settingsSaved: String = "Impostazioni salvate"
     override val bookingCreated: String = "Prenotazione creata"
@@ -311,6 +330,17 @@ object ItalianStrings : AppStrings {
     override val shareQrHint: String = "Fai inquadrare questo QR oppure condividi il codice qui sotto."
     override val copyCode: String = "Copia codice"
     override val codeCopied: String = "Codice copiato!"
+    override val rotateInviteCode: String = "Rigenera codice"
+    override val rotateInviteCodeConfirmTitle: String = "Rigenerare il codice invito?"
+    override val rotateInviteCodeConfirmMessage: String = "Il codice attuale smetterà di funzionare subito e verrà creato un nuovo codice e QR. I dispositivi già collegati resteranno nel gruppo."
+    override val inviteCodeRotated: String = "Nuovo codice invito generato"
+    override val connectedDevicesTitle: String = "Dispositivi collegati"
+    override val thisDeviceLabel: String = "Questo dispositivo"
+    override val removeDeviceAction: String = "Rimuovi"
+    override val removeDeviceConfirmTitle: String = "Rimuovere questo dispositivo?"
+    override val removeDeviceConfirmMessage: String = "Il dispositivo perderà l'accesso al gruppo finché non rientrerà con un codice invito valido."
+    override val deviceRemoved: String = "Dispositivo rimosso dal gruppo"
+    override fun connectedDevicesCount(count: Int, max: Int): String = "$count / $max dispositivi"
     override val setHomeGarageHere: String = "Imposta qui Garage di Casa"
     override val homeGarageSet: String = "Garage di Casa salvato"
     override val homeGarageRemoved: String = "Posizione casa rimossa dalla mappa"
@@ -410,6 +440,12 @@ object ItalianStrings : AppStrings {
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who ha prenotato l'auto per il $date dalle $startTime alle $endTime"
 
+    override fun updatedBookingText(who: String, date: String, startTime: String, endTime: String): String =
+        "$who ha modificato la prenotazione del $date ($startTime–$endTime)"
+
+    override fun deletedBookingText(who: String, date: String, startTime: String, endTime: String): String =
+        "$who ha cancellato la prenotazione del $date ($startTime–$endTime)"
+
     override fun greeting(userName: String): String = "Ciao $userName"
     override fun greeting(user1: String, user2: String): String = "Ciao $user1"
 }
@@ -476,10 +512,13 @@ object EnglishStrings : AppStrings {
 
     override val notificationChannelName: String = "New bookings"
     override val newBookingTitle: String = "New car booking"
+    override val updatedBookingTitle: String = "Booking updated"
+    override val deletedBookingTitle: String = "Booking cancelled"
     override val notificationPermissionHint: String = "Allow notifications to know when the car gets booked"
 
     override val invalidDateError: String = "Enter a valid date (e.g. DD/MM/YYYY)"
     override val invalidTimeRangeError: String = "End time must be after start time"
+    override val overlappingBookingError: String = "This time slot overlaps an existing booking"
     override val profileUpdated: String = "Profile updated"
     override val settingsSaved: String = "Settings saved"
     override val bookingCreated: String = "Booking created"
@@ -514,6 +553,17 @@ object EnglishStrings : AppStrings {
     override val shareQrHint: String = "Scan this QR code or share the 6-character code below."
     override val copyCode: String = "Copy code"
     override val codeCopied: String = "Code copied!"
+    override val rotateInviteCode: String = "Rotate code"
+    override val rotateInviteCodeConfirmTitle: String = "Rotate invite code?"
+    override val rotateInviteCodeConfirmMessage: String = "The current code will stop working immediately and a new code & QR will be generated. Already connected devices will stay in the group."
+    override val inviteCodeRotated: String = "New invite code generated"
+    override val connectedDevicesTitle: String = "Connected devices"
+    override val thisDeviceLabel: String = "This device"
+    override val removeDeviceAction: String = "Remove"
+    override val removeDeviceConfirmTitle: String = "Remove this device?"
+    override val removeDeviceConfirmMessage: String = "This device will lose access to the group until it rejoins with a valid invite code."
+    override val deviceRemoved: String = "Device removed from group"
+    override fun connectedDevicesCount(count: Int, max: Int): String = "$count / $max devices"
     override val setHomeGarageHere: String = "Set current GPS as Home"
     override val homeGarageSet: String = "Home Garage saved"
     override val homeGarageRemoved: String = "Home location removed from map"
@@ -612,6 +662,12 @@ object EnglishStrings : AppStrings {
 
     override fun newBookingText(who: String, date: String, startTime: String, endTime: String): String =
         "$who booked the car on $date from $startTime to $endTime"
+
+    override fun updatedBookingText(who: String, date: String, startTime: String, endTime: String): String =
+        "$who updated their booking on $date ($startTime–$endTime)"
+
+    override fun deletedBookingText(who: String, date: String, startTime: String, endTime: String): String =
+        "$who cancelled the booking on $date ($startTime–$endTime)"
 
     override fun greeting(userName: String): String = "Hi $userName"
     override fun greeting(user1: String, user2: String): String = "Hi $user1"

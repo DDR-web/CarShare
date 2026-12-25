@@ -85,6 +85,17 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
     private val _driverProfiles = MutableStateFlow<List<DriverProfile>>(emptyList())
     val driverProfiles: StateFlow<List<DriverProfile>> = _driverProfiles.asStateFlow()
 
+    private val _groupMemberUids = MutableStateFlow<List<String>>(emptyList())
+    val groupMemberUids: StateFlow<List<String>> = _groupMemberUids.asStateFlow()
+
+    private val _groupOwnerUid = MutableStateFlow<String?>(null)
+    val groupOwnerUid: StateFlow<String?> = _groupOwnerUid.asStateFlow()
+
+    private val _currentUid = MutableStateFlow<String?>(repository.currentUid())
+    val currentUid: StateFlow<String?> = _currentUid.asStateFlow()
+
+    private var latestGroupBookingsUpdatedAtMs: Long? = null
+
     private val _availableUpdate = MutableStateFlow<ReleaseInfo?>(null)
     val availableUpdate: StateFlow<ReleaseInfo?> = _availableUpdate.asStateFlow()
 
@@ -162,7 +173,7 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         if (realtimeSyncJob?.isActive == true) return
         realtimeSyncJob = viewModelScope.launch {
             try {
-                repository.ensureSignedIn()
+                _currentUid.value = repository.ensureSignedIn()
                 try {
                     Firebase.crashlytics.setCustomKey("group_id", groupId)
                 } catch (_: Exception) {}
@@ -218,6 +229,10 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
     private fun applyRemoteGroupState(group: CarGroup) {
         _fuelLevel.value = group.fuelLevel
+        _groupMemberUids.value = group.memberUids
+        _groupOwnerUid.value = group.ownerUid
+        _currentUid.value = repository.currentUid() ?: _currentUid.value
+        latestGroupBookingsUpdatedAtMs = group.lastBookingsUpdatedAtMs
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
         val parked = group.toParkedLocation()
         _parkedLocation.value = parked
@@ -289,11 +304,53 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
         stopPolling()
         settingsManager.applyGroup(group, selectedDeviceUser)
         _fuelLevel.value = group.fuelLevel
+        _groupMemberUids.value = group.memberUids
+        _groupOwnerUid.value = group.ownerUid
+        _currentUid.value = repository.currentUid() ?: _currentUid.value
+        latestGroupBookingsUpdatedAtMs = group.lastBookingsUpdatedAtMs
         latestSharedLocation = group.carLocation.takeIf { it.isNotBlank() }
         fetchPrenotazioni()
         startPolling()
         viewModelScope.launch {
             syncOwnProfileToCloud(settings.value)
+        }
+    }
+
+    fun rotateInviteCode(onResult: ((Boolean) -> Unit)? = null) {
+        viewModelScope.launch {
+            val currentSettings = settings.value
+            val groupId = currentSettings.groupId?.takeIf { it.isNotBlank() }
+            val oldCode = currentSettings.inviteCode?.takeIf { it.isNotBlank() }
+            if (groupId == null || oldCode == null) {
+                onResult?.invoke(false)
+                return@launch
+            }
+            try {
+                val newCode = repository.rotateInviteCode(groupId, oldCode)
+                settingsManager.updateSettings(currentSettings.copy(inviteCode = newCode))
+                onResult?.invoke(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onResult?.invoke(false)
+            }
+        }
+    }
+
+    fun removeMember(memberUid: String, onResult: ((Boolean) -> Unit)? = null) {
+        viewModelScope.launch {
+            val groupId = settings.value.groupId?.takeIf { it.isNotBlank() }
+            if (groupId == null || memberUid.isBlank()) {
+                onResult?.invoke(false)
+                return@launch
+            }
+            try {
+                repository.removeMemberUid(groupId, memberUid)
+                _groupMemberUids.value = _groupMemberUids.value.filterNot { it == memberUid }
+                onResult?.invoke(true)
+            } catch (e: Exception) {
+                recordNonFatal(e)
+                onResult?.invoke(false)
+            }
         }
     }
 
@@ -304,8 +361,12 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             if (!groupId.isNullOrBlank()) {
                 repository.leaveGroup(groupId)
             }
+            notificationStore.reset()
             settingsManager.clearGroup()
             _fuelLevel.value = null
+            _groupMemberUids.value = emptyList()
+            _groupOwnerUid.value = null
+            latestGroupBookingsUpdatedAtMs = null
             _driverProfiles.value = emptyList()
             _uiState.value = UiState.Success(emptyList())
             onFinished?.invoke()
@@ -774,30 +835,41 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
 
     private fun processBookingsAndNotify(list: List<Prenotazione>) {
         val currentDev = settings.value.currentDeviceUser?.takeIf { it.isNotBlank() }
+        val uid = repository.currentUid() ?: _currentUid.value
+        val syncCursorMs = latestGroupBookingsUpdatedAtMs ?: System.currentTimeMillis()
         synchronized(BookingNotificationStore.syncLock) {
             if (notificationStore.isSeeded) {
                 val strings = AppStrings.forLanguage(settings.value.language)
-                val previousKnown = notificationStore.knownIds()
-                val newOnes = BookingNotificationLogic.newBookingsToNotify(
-                    list,
-                    previousKnown,
-                    currentDev
+                val previousSnapshots = notificationStore.knownSnapshots()
+                val events = BookingNotificationLogic.detectEvents(
+                    previousSnapshots = previousSnapshots,
+                    incoming = list,
+                    deletedIds = emptySet(),
+                    currentDeviceUser = currentDev,
+                    currentUid = uid,
+                    isFullSnapshot = true
                 )
-                val deliveredIds = mutableSetOf<String>()
-                for (booking in newOnes) {
-                    if (BookingNotifier.notifyNewBooking(getApplication(), booking, strings)) {
-                        deliveredIds.add(booking.id)
+                val deliveredKeys = mutableSetOf<String>()
+                for (event in events) {
+                    if (BookingNotifier.notifyBookingEvent(getApplication(), event, strings)) {
+                        deliveredKeys.add(BookingNotificationLogic.eventKey(event.type, event.booking.id))
                     }
                 }
-                val updatedKnown = BookingNotificationLogic.computeUpdatedKnownIds(
-                    previousKnownIds = previousKnown,
-                    allBookings = list,
+                val updatedSnapshots = BookingNotificationLogic.computeUpdatedSnapshots(
+                    previousSnapshots = previousSnapshots,
+                    incoming = list,
+                    deletedIds = emptySet(),
                     currentDeviceUser = currentDev,
-                    deliveredBookingIds = deliveredIds
+                    currentUid = uid,
+                    deliveredEventKeys = deliveredKeys,
+                    isFullSnapshot = true
                 )
-                notificationStore.saveKnownIds(updatedKnown)
+                notificationStore.saveSnapshots(updatedSnapshots)
+                if (deliveredKeys.size == events.size && syncCursorMs > 0L) {
+                    notificationStore.saveLastBookingsUpdatedAtMs(syncCursorMs)
+                }
             } else {
-                notificationStore.markSeen(list)
+                notificationStore.markSeen(list, syncTimestampMs = syncCursorMs)
             }
         }
     }
@@ -834,11 +906,24 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
                 onResult?.invoke(false)
                 return@launch
             }
+            val currentBookings = (_uiState.value as? UiState.Success)?.prenotazioni.orEmpty()
+            val validationError = com.example.ui.dialogs.BookingValidator.validate(
+                dateStr = data,
+                startTime = oraInizio,
+                endTime = oraFine,
+                existingBookings = currentBookings
+            )
+            if (validationError != null) {
+                onResult?.invoke(false)
+                return@launch
+            }
             try {
+                val uid = repository.ensureSignedIn()
+                _currentUid.value = uid
                 val id = UUID.randomUUID().toString().take(8)
-                val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note)
-                // Pre-register our own newly created booking id so this device doesn't notify itself
-                notificationStore.addKnownId(id)
+                val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note, createdByUid = uid)
+                // Pre-register our own newly created booking snapshot so this device doesn't notify itself
+                notificationStore.upsertSnapshot(p)
                 repository.addBooking(groupId, p)
                 onResult?.invoke(true)
             } catch (e: Exception) {
@@ -860,12 +945,14 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             val activeUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
                 ?: currentSettings.allUsers.firstOrNull()
                 ?: currentSettings.user1Name
+            val uid = repository.currentUid() ?: _currentUid.value
             val existing = (_uiState.value as? UiState.Success)?.prenotazioni?.find { it.id == id }
-            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser)) {
+            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser, uid)) {
                 onResult?.invoke(false)
                 return@launch
             }
             try {
+                notificationStore.removeSnapshot(id)
                 repository.deleteBooking(groupId, id)
                 onResult?.invoke(true)
             } catch (e: Exception) {
@@ -895,13 +982,27 @@ class CarShareViewModel(application: Application) : AndroidViewModel(application
             val activeUser = currentSettings.currentDeviceUser?.takeIf { it.isNotBlank() }
                 ?: currentSettings.allUsers.firstOrNull()
                 ?: currentSettings.user1Name
-            val existing = (_uiState.value as? UiState.Success)?.prenotazioni?.find { it.id == id }
-            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser)) {
+            val uid = repository.currentUid() ?: _currentUid.value
+            val currentBookings = (_uiState.value as? UiState.Success)?.prenotazioni.orEmpty()
+            val existing = currentBookings.find { it.id == id }
+            if (existing != null && !com.example.ui.dialogs.BookingOwnership.canModify(existing, activeUser, uid)) {
+                onResult?.invoke(false)
+                return@launch
+            }
+            val validationError = com.example.ui.dialogs.BookingValidator.validate(
+                dateStr = data,
+                startTime = oraInizio,
+                endTime = oraFine,
+                existingBookings = currentBookings,
+                excludeBookingId = id
+            )
+            if (validationError != null) {
                 onResult?.invoke(false)
                 return@launch
             }
             try {
-                val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note)
+                val p = Prenotazione(id, data, oraInizio, oraFine, conducente, note, createdByUid = existing?.createdByUid ?: uid.orEmpty())
+                notificationStore.upsertSnapshot(p)
                 repository.updateBooking(groupId, p)
                 onResult?.invoke(true)
             } catch (e: Exception) {

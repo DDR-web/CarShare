@@ -59,7 +59,8 @@ import java.util.Locale
 
 enum class BookingValidationError {
     INVALID_DATE,
-    INVALID_TIME_RANGE
+    INVALID_TIME_RANGE,
+    OVERLAPPING_BOOKING
 }
 
 object BookingValidator {
@@ -75,10 +76,56 @@ object BookingValidator {
         }
         return null
     }
+
+    fun validate(
+        dateStr: String,
+        startTime: String,
+        endTime: String,
+        existingBookings: List<Prenotazione>,
+        excludeBookingId: String? = null
+    ): BookingValidationError? {
+        validate(dateStr, startTime, endTime)?.let { return it }
+
+        val targetDate = AvailabilityHelper.parseDate(dateStr) ?: return BookingValidationError.INVALID_DATE
+        val start = AvailabilityHelper.parseTime(startTime) ?: return BookingValidationError.INVALID_TIME_RANGE
+        val end = AvailabilityHelper.parseTime(endTime) ?: return BookingValidationError.INVALID_TIME_RANGE
+        val startMin = start.hour * 60 + start.minute
+        val endMin = endMinuteOfDay(start, end)
+
+        val overlaps = existingBookings.any { existing ->
+            if (excludeBookingId != null && existing.id == excludeBookingId) return@any false
+            val existingDate = AvailabilityHelper.parseDate(existing.data) ?: return@any false
+            if (existingDate != targetDate) return@any false
+            val eStart = AvailabilityHelper.parseTime(existing.oraInizio) ?: return@any false
+            val eEnd = AvailabilityHelper.parseTime(existing.oraFine) ?: return@any false
+            intervalsOverlap(
+                startA = startMin,
+                endA = endMin,
+                startB = eStart.hour * 60 + eStart.minute,
+                endB = endMinuteOfDay(eStart, eEnd)
+            )
+        }
+        return if (overlaps) BookingValidationError.OVERLAPPING_BOOKING else null
+    }
+
+    fun intervalsOverlap(startA: Int, endA: Int, startB: Int, endB: Int): Boolean =
+        startA < endB && startB < endA
+
+    private fun endMinuteOfDay(start: java.time.LocalTime, end: java.time.LocalTime): Int =
+        if (end == java.time.LocalTime.MIDNIGHT && start != java.time.LocalTime.MIDNIGHT) {
+            24 * 60
+        } else {
+            end.hour * 60 + end.minute
+        }
 }
 
 object BookingOwnership {
-    fun canModify(booking: Prenotazione, currentUser: String?): Boolean {
+    fun canModify(booking: Prenotazione, currentUser: String?, currentUid: String? = null): Boolean {
+        val normalizedUid = currentUid?.trim().orEmpty()
+        val bookingOwnerUid = booking.createdByUid.trim()
+        if (normalizedUid.isNotEmpty() && bookingOwnerUid.isNotEmpty()) {
+            return bookingOwnerUid == normalizedUid
+        }
         val normalizedUser = currentUser?.trim().orEmpty()
         val normalizedOwner = booking.conducente.trim()
         if (normalizedUser.isEmpty() || normalizedOwner.isEmpty()) return false
@@ -90,10 +137,12 @@ object BookingOwnership {
 fun AddBookingDialog(
     initialDate: LocalDate,
     existingBooking: Prenotazione? = null,
+    existingBookings: List<Prenotazione> = emptyList(),
     user1Name: String,
     user2Name: String,
     allUsers: List<String> = listOf(user1Name, user2Name),
     currentDeviceUser: String? = null,
+    currentUid: String? = null,
     strings: AppStrings,
     onSave: (data: String, oraInizio: String, oraFine: String, conducente: String, note: String) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -102,7 +151,7 @@ fun AddBookingDialog(
     val tokens = LocalThemeTokens.current
     val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     val resolvedCurrentUser = currentDeviceUser?.takeIf { it.isNotBlank() } ?: allUsers.firstOrNull() ?: user1Name
-    val isReadOnly = existingBooking != null && !BookingOwnership.canModify(existingBooking, resolvedCurrentUser)
+    val isReadOnly = existingBooking != null && !BookingOwnership.canModify(existingBooking, resolvedCurrentUser, currentUid)
 
     var dateStr by remember {
         mutableStateOf(existingBooking?.data ?: initialDate.format(dateFormatter))
@@ -278,6 +327,15 @@ fun AddBookingDialog(
                     )
                 }
 
+                if (validationError == BookingValidationError.OVERLAPPING_BOOKING) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.overlappingBookingError,
+                        fontSize = 12.sp,
+                        color = tokens.statusRed
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Driver selector
@@ -396,7 +454,13 @@ fun AddBookingDialog(
 
                         Button(
                             onClick = {
-                                val error = BookingValidator.validate(dateStr, startTime, endTime)
+                                val error = BookingValidator.validate(
+                                    dateStr = dateStr,
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    existingBookings = existingBookings,
+                                    excludeBookingId = existingBooking?.id
+                                )
                                 if (error != null) {
                                     validationError = error
                                     VibrationHelper.tick(context)

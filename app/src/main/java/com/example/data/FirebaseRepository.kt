@@ -13,7 +13,14 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.Date
 import java.util.UUID
+
+data class BookingDeltaResult(
+    val active: List<Prenotazione>,
+    val deletedIds: Set<String>,
+    val maxUpdatedAtMs: Long
+)
 
 class FirebaseRepository(
     private val authProvider: () -> FirebaseAuth = { Firebase.auth },
@@ -21,6 +28,13 @@ class FirebaseRepository(
 ) {
     private val auth: FirebaseAuth get() = authProvider()
     private val db: FirebaseFirestore get() = dbProvider()
+
+    fun currentUid(): String? = try {
+        auth.currentUser?.uid
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun ensureSignedIn(): String {
         auth.currentUser?.uid?.let { return it }
         val result = auth.signInAnonymously().await()
@@ -52,6 +66,7 @@ class FirebaseRepository(
 
         val groupData = hashMapOf<String, Any?>(
             "inviteCode" to inviteCode,
+            "ownerUid" to uid,
             "memberUids" to listOf(uid),
             "users" to cleanedUsers,
             "fuelLevel" to initialFuelLevel.coerceIn(0, 100),
@@ -61,6 +76,7 @@ class FirebaseRepository(
             "homeLat" to homeLat,
             "homeLon" to homeLon,
             "homeAddressHint" to homeAddressHint?.trim()?.takeIf { it.isNotEmpty() },
+            "lastBookingsUpdatedAt" to now,
             "createdAt" to now,
             "updatedAt" to now
         )
@@ -79,6 +95,7 @@ class FirebaseRepository(
         return CarGroup(
             groupId = groupId,
             inviteCode = inviteCode,
+            ownerUid = uid,
             memberUids = listOf(uid),
             users = cleanedUsers,
             fuelLevel = initialFuelLevel.coerceIn(0, 100),
@@ -87,7 +104,8 @@ class FirebaseRepository(
             propulsionType = propulsionType,
             homeLat = homeLat,
             homeLon = homeLon,
-            homeAddressHint = homeAddressHint?.trim()?.takeIf { it.isNotEmpty() }
+            homeAddressHint = homeAddressHint?.trim()?.takeIf { it.isNotEmpty() },
+            lastBookingsUpdatedAtMs = now.toDate().time
         )
     }
 
@@ -196,8 +214,40 @@ class FirebaseRepository(
         return snap.documents.mapNotNull { it.toPrenotazione() }
     }
 
+    suspend fun getBookingsChangedSince(groupId: String, sinceEpochMs: Long): BookingDeltaResult {
+        ensureSignedIn()
+        val cursor = Timestamp(Date(sinceEpochMs.coerceAtLeast(0L)))
+        val snap = db.collection(COLLECTION_GROUPS)
+            .document(groupId)
+            .collection(SUBCOLLECTION_BOOKINGS)
+            .whereGreaterThan("updatedAt", cursor)
+            .get()
+            .await()
+        val active = mutableListOf<Prenotazione>()
+        val deletedIds = mutableSetOf<String>()
+        var maxUpdatedAt = sinceEpochMs
+        for (doc in snap.documents) {
+            val updatedMs = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+            if (updatedMs > maxUpdatedAt) {
+                maxUpdatedAt = updatedMs
+            }
+            if (doc.getBoolean("deleted") == true) {
+                val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
+                deletedIds.add(id)
+            } else {
+                doc.toPrenotazione()?.let { active.add(it) }
+            }
+        }
+        return BookingDeltaResult(
+            active = active,
+            deletedIds = deletedIds,
+            maxUpdatedAtMs = maxUpdatedAt
+        )
+    }
+
     suspend fun addBooking(groupId: String, p: Prenotazione) {
         val uid = ensureSignedIn()
+        val now = Timestamp.now()
         val data = hashMapOf(
             "id" to p.id,
             "data" to p.data,
@@ -205,42 +255,98 @@ class FirebaseRepository(
             "oraFine" to p.oraFine,
             "conducente" to p.conducente,
             "note" to p.note,
+            "deleted" to false,
             "createdByUid" to uid,
-            "updatedAt" to Timestamp.now()
+            "updatedAt" to now
         )
-        db.collection(COLLECTION_GROUPS)
-            .document(groupId)
-            .collection(SUBCOLLECTION_BOOKINGS)
-            .document(p.id)
-            .set(data)
-            .await()
+        val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
+        val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(p.id)
+        val batch = db.batch()
+        batch.set(bookingRef, data)
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.commit().await()
     }
 
     suspend fun updateBooking(groupId: String, p: Prenotazione) {
         ensureSignedIn()
+        val now = Timestamp.now()
         val updates = mapOf(
             "data" to p.data,
             "oraInizio" to p.oraInizio,
             "oraFine" to p.oraFine,
             "conducente" to p.conducente,
             "note" to p.note,
-            "updatedAt" to Timestamp.now()
+            "deleted" to false,
+            "updatedAt" to now
         )
-        db.collection(COLLECTION_GROUPS)
-            .document(groupId)
-            .collection(SUBCOLLECTION_BOOKINGS)
-            .document(p.id)
-            .update(updates)
-            .await()
+        val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
+        val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(p.id)
+        val batch = db.batch()
+        batch.update(bookingRef, updates)
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.commit().await()
     }
 
     suspend fun deleteBooking(groupId: String, bookingId: String) {
         ensureSignedIn()
+        val now = Timestamp.now()
+        val groupRef = db.collection(COLLECTION_GROUPS).document(groupId)
+        val bookingRef = groupRef.collection(SUBCOLLECTION_BOOKINGS).document(bookingId)
+        val batch = db.batch()
+        batch.update(bookingRef, mapOf("deleted" to true, "updatedAt" to now))
+        batch.update(groupRef, mapOf("lastBookingsUpdatedAt" to now, "updatedAt" to now))
+        batch.commit().await()
+    }
+
+    suspend fun rotateInviteCode(groupId: String, oldInviteCode: String): String {
+        val uid = ensureSignedIn()
+        val normalizedOld = InviteCodeHelper.normalize(oldInviteCode)
+        var newCode = InviteCodeHelper.generateCode()
+        for (attempt in 0 until 6) {
+            if (newCode == normalizedOld) {
+                newCode = InviteCodeHelper.generateCode()
+                continue
+            }
+            val existing = db.collection(COLLECTION_INVITES).document(newCode).get().await()
+            if (!existing.exists()) break
+            newCode = InviteCodeHelper.generateCode()
+        }
+        val now = Timestamp.now()
+        val batch = db.batch()
+        if (normalizedOld.length == InviteCodeHelper.CODE_LENGTH) {
+            batch.delete(db.collection(COLLECTION_INVITES).document(normalizedOld))
+        }
+        batch.set(
+            db.collection(COLLECTION_INVITES).document(newCode),
+            hashMapOf<String, Any>(
+                "groupId" to groupId,
+                "createdByUid" to uid,
+                "createdAt" to now
+            )
+        )
+        batch.update(
+            db.collection(COLLECTION_GROUPS).document(groupId),
+            mapOf(
+                "inviteCode" to newCode,
+                "updatedAt" to now
+            )
+        )
+        batch.commit().await()
+        return newCode
+    }
+
+    suspend fun removeMemberUid(groupId: String, memberUid: String) {
+        ensureSignedIn()
+        val target = memberUid.trim()
+        if (target.isEmpty()) return
         db.collection(COLLECTION_GROUPS)
             .document(groupId)
-            .collection(SUBCOLLECTION_BOOKINGS)
-            .document(bookingId)
-            .delete()
+            .update(
+                mapOf(
+                    "memberUids" to FieldValue.arrayRemove(target),
+                    "updatedAt" to Timestamp.now()
+                )
+            )
             .await()
     }
 
@@ -383,6 +489,7 @@ class FirebaseRepository(
         internal fun DocumentSnapshot.toCarGroup(): CarGroup? {
             if (!exists()) return null
             val inviteCode = getString("inviteCode") ?: return null
+            val ownerUid = getString("ownerUid")?.takeIf { it.isNotBlank() }
             val memberUids = (get("memberUids") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
             val users = (get("users") as? List<*>)?.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
             val fuelLevel = (getLong("fuelLevel") ?: 50L).toInt().coerceIn(0, 100)
@@ -401,9 +508,11 @@ class FirebaseRepository(
             val parkedNote = getString("parkedNote") ?: ""
             val parkedBy = getString("parkedBy") ?: ""
             val parkedAt = getLong("parkedAt")
+            val lastBookingsUpdatedAtMs = getTimestamp("lastBookingsUpdatedAt")?.toDate()?.time
             return CarGroup(
                 groupId = id,
                 inviteCode = inviteCode,
+                ownerUid = ownerUid,
                 memberUids = memberUids,
                 users = users.ifEmpty { listOf("Sarah", "Tom") },
                 fuelLevel = fuelLevel,
@@ -417,25 +526,29 @@ class FirebaseRepository(
                 parkedLon = parkedLon,
                 parkedNote = parkedNote,
                 parkedBy = parkedBy,
-                parkedAt = parkedAt
+                parkedAt = parkedAt,
+                lastBookingsUpdatedAtMs = lastBookingsUpdatedAtMs
             )
         }
 
         internal fun DocumentSnapshot.toPrenotazione(): Prenotazione? {
             if (!exists()) return null
+            if (getBoolean("deleted") == true) return null
             val bookingId = getString("id")?.takeIf { it.isNotBlank() } ?: id
             val data = getString("data") ?: return null
             val oraInizio = getString("oraInizio") ?: return null
             val oraFine = getString("oraFine") ?: return null
             val conducente = getString("conducente") ?: return null
             val note = getString("note") ?: ""
+            val createdByUid = getString("createdByUid") ?: ""
             return Prenotazione(
                 id = bookingId,
                 data = data,
                 oraInizio = oraInizio,
                 oraFine = oraFine,
                 conducente = conducente,
-                note = note
+                note = note,
+                createdByUid = createdByUid
             )
         }
 

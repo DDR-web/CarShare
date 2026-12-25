@@ -3,8 +3,10 @@ package com.example.notifications
 import android.content.Context
 import androidx.core.content.edit
 import com.example.data.Prenotazione
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** Remembers which booking ids this device has already seen (in the app or via a notification). */
+/** Remembers booking snapshots and the last delta-sync cursor seen on this device. */
 class BookingNotificationStore(context: Context) {
     private val prefs = context.getSharedPreferences("carshare_notifications", Context.MODE_PRIVATE)
 
@@ -14,11 +16,95 @@ class BookingNotificationStore(context: Context) {
     fun knownIds(): Set<String> =
         (prefs.getStringSet(KEY_IDS, emptySet()) ?: emptySet()).toSet()
 
-    /** Replaces the known ids with the ones currently on the sheet (used for initial seeding or direct set). */
-    fun markSeen(bookings: List<Prenotazione>) {
+    fun knownSnapshots(): Map<String, BookingSnapshot> {
+        val raw = prefs.getString(KEY_SNAPSHOTS, null) ?: return emptyMap()
+        return try {
+            val arr = JSONArray(raw)
+            buildMap(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    put(
+                        id,
+                        BookingSnapshot(
+                            id = id,
+                            data = obj.optString("data"),
+                            oraInizio = obj.optString("oraInizio"),
+                            oraFine = obj.optString("oraFine"),
+                            conducente = obj.optString("conducente"),
+                            note = obj.optString("note"),
+                            createdByUid = obj.optString("createdByUid")
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun lastBookingsUpdatedAtMs(): Long = prefs.getLong(KEY_LAST_BOOKINGS_UPDATED_AT_MS, 0L)
+
+    fun saveLastBookingsUpdatedAtMs(epochMs: Long) {
+        if (epochMs <= 0L) return
+        prefs.edit {
+            putLong(KEY_LAST_BOOKINGS_UPDATED_AT_MS, epochMs)
+        }
+    }
+
+    /** Replaces/merges the known snapshots with the ones currently on the server (used for seeding). */
+    fun markSeen(bookings: List<Prenotazione>, syncTimestampMs: Long = 0L) {
         synchronized(syncLock) {
-            val merged = knownIds() + bookings.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
-            saveKnownIds(merged)
+            val mergedSnapshots = knownSnapshots().toMutableMap()
+            for (b in bookings) {
+                if (b.id.isNotBlank()) {
+                    mergedSnapshots[b.id] = BookingSnapshot.from(b)
+                }
+            }
+            saveSnapshots(mergedSnapshots)
+            if (syncTimestampMs > 0L) {
+                saveLastBookingsUpdatedAtMs(syncTimestampMs)
+            }
+        }
+    }
+
+    fun saveSnapshots(snapshots: Map<String, BookingSnapshot>) {
+        val arr = JSONArray()
+        for (snap in snapshots.values) {
+            val obj = JSONObject().apply {
+                put("id", snap.id)
+                put("data", snap.data)
+                put("oraInizio", snap.oraInizio)
+                put("oraFine", snap.oraFine)
+                put("conducente", snap.conducente)
+                put("note", snap.note)
+                put("createdByUid", snap.createdByUid)
+            }
+            arr.put(obj)
+        }
+        prefs.edit {
+            putStringSet(KEY_IDS, HashSet(snapshots.keys))
+            putString(KEY_SNAPSHOTS, arr.toString())
+            putBoolean(KEY_SEEDED, true)
+        }
+    }
+
+    fun upsertSnapshot(booking: Prenotazione) {
+        if (booking.id.isBlank()) return
+        synchronized(syncLock) {
+            val map = knownSnapshots().toMutableMap()
+            map[booking.id] = BookingSnapshot.from(booking)
+            saveSnapshots(map)
+        }
+    }
+
+    fun removeSnapshot(bookingId: String) {
+        if (bookingId.isBlank()) return
+        synchronized(syncLock) {
+            val map = knownSnapshots().toMutableMap()
+            if (map.remove(bookingId) != null) {
+                saveSnapshots(map)
+            }
         }
     }
 
@@ -36,9 +122,22 @@ class BookingNotificationStore(context: Context) {
         }
     }
 
+    fun reset() {
+        synchronized(syncLock) {
+            prefs.edit {
+                remove(KEY_IDS)
+                remove(KEY_SNAPSHOTS)
+                remove(KEY_SEEDED)
+                remove(KEY_LAST_BOOKINGS_UPDATED_AT_MS)
+            }
+        }
+    }
+
     companion object {
         internal val syncLock = Any()
         private const val KEY_IDS = "known_booking_ids"
+        private const val KEY_SNAPSHOTS = "known_booking_snapshots"
         private const val KEY_SEEDED = "seeded"
+        private const val KEY_LAST_BOOKINGS_UPDATED_AT_MS = "last_bookings_updated_at_ms"
     }
 }

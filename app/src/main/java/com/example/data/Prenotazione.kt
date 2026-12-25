@@ -6,5 +6,6 @@ data class Prenotazione(
     val oraInizio: String,
     val oraFine: String,
     val conducente: String,
-    val note: String = ""
+    val note: String = "",
+    val createdByUid: String = ""
 )

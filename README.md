@@ -39,9 +39,9 @@ It runs **100% on Firebase Spark (free tier, no credit card required)** using a 
 - **Fuel & EV Battery Tracking**: Interactive touch/drag **Analog Fuel Gauge** for petrol/diesel cars, animated **refueling/draining tank** and **charging/discharging battery** transitions with live deltas and crisp hardware haptic feedback.
 - **In-App Auto-Updater**: Automatically checks GitHub Releases for newer versions (plus manual check in Settings), downloads updates with an animated car progress bar, and launches the Android installer while preserving your Firebase setup and data.
 - **Smart Car Location Tracking**:
-  - **Booking GPS mode**: Shows *"Home Garage"* when no booking is active; automatically updates the shared location from the active driver's GPS during their booking and detects when parked near the group's configured Home Garage (1 km geofence).
+  - **Booking GPS mode**: Shows *"Home Garage"* when no booking is active; while the app is **open (foreground)** during the active driver's booking, it updates the shared location from that device's GPS and detects when parked near the group's configured Home Garage (1 km geofence). *(There is no background GPS tracking service; drivers can also save a spot manually with "Park here".)*
   - **Bluetooth Smart Tag mode**: Optional BLE proximity detection (Samsung SmartTag, Tile, Google Find My Device, or custom Bluetooth name/MAC).
-- **Background Booking Notifications**: Alerts other drivers when a new booking is created, even when the app is closed — without requiring Firebase Blaze or Cloud Functions.
+- **Background Booking Notifications**: Alerts other drivers when a booking is **created, modified, or deleted**, even when the app is closed — without requiring Firebase Blaze or Cloud Functions. Uses a 1-read `lastBookingsUpdatedAt` marker plus incremental `updatedAt` delta queries to stay well within Firebase Spark's 50,000 free reads/day.
 - **Personalization**: 4 themes (*Standard*, *Dark Blue*, *Yellow OLED*, *Princess*), Italian & English UI, custom gallery profile photo or 9 animal avatars, and selectable vehicle models.
 - **Automatic Crash Diagnostics**: Integrated with Firebase Crashlytics (free on Spark).
 
@@ -66,6 +66,8 @@ Cloud Firestore
 - **Zero secrets in source code**: `app/google-services.json`, `.firebaserc`, and personal home coordinates are never committed.
 - **Local vs. synced state**: Bookings, fuel/battery, car location, driver names, vehicle model, propulsion type, and optional Home Garage coordinates sync across the group via Firestore. Theme, language, profile photo/avatar, and Smart Tag preferences stay private on each device.
 - **Zero enumeration**: Listing `groups` or `invites` is explicitly denied in [firestore.rules](firestore.rules); a device can only join a group by presenting an exact valid 6-character invite code.
+- **Owner-enforced booking permissions**: Updating or deleting a booking is restricted in [firestore.rules](firestore.rules) to the anonymous UID (`createdByUid`) that created it — not merely by driver name in the UI.
+- **Invite rotation & device cleanup (20-device limit)**: Because authentication is anonymous, reinstalling the app registers a new device UID. The group owner can rotate the invite code (revoking the old one immediately) and remove old or unauthorized devices directly from **Settings → Show QR** (*Mostra QR*).
 
 ---
 
