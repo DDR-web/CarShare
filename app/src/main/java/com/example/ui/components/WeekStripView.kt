@@ -38,9 +38,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +49,7 @@ import com.example.ui.util.VibrationHelper
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.TextStyle
+import java.time.format.TextStyle as JavaTextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -102,13 +102,6 @@ object DateLineScrollerHelper {
         return baseDate.plusDays(offset)
     }
 
-    /**
-     * Finds the item closest to the visual center of the viewport in content-padded coordinates.
-     * In Compose LazyListLayoutInfo, [item.offset] is relative to the content start (after contentPadding),
-     * while [viewportStartOffset] is `-beforeContentPadding` and [viewportEndOffset] is
-     * `viewportWidth - afterContentPadding`. Thus `(viewportStartOffset + viewportEndOffset) / 2`
-     * is the exact visual center in the same coordinate space as `item.offset + item.size / 2`.
-     */
     fun findCenterItemIndex(
         viewportStartOffset: Int,
         viewportEndOffset: Int,
@@ -145,11 +138,8 @@ fun WeekStripView(
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-
-    // Always keep an up-to-date reference to selectedDate for long-lived effects so LocalDate.now() is never skipped
     val currentSelectedDate by rememberUpdatedState(selectedDate)
 
-    // Stable anchor date for continuous indexing
     val baseAnchor = remember { LocalDate.now() }
     val selectedIndex = remember(selectedDate) {
         DateLineScrollerHelper.indexForDate(selectedDate, baseAnchor)
@@ -175,7 +165,6 @@ fun WeekStripView(
         }
     }
 
-    // Synchronize scroll when selectedDate is changed externally (e.g. week arrows)
     LaunchedEffect(selectedIndex) {
         if (!listState.isScrollInProgress && programmaticScrollCount == 0) {
             val layoutInfo = listState.layoutInfo
@@ -197,7 +186,6 @@ fun WeekStripView(
         }
     }
 
-    // Monitor centered item as list scrolls with finger
     LaunchedEffect(listState) {
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
@@ -228,21 +216,21 @@ fun WeekStripView(
             }
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        // Month Header with arrows
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Refined month bar with subtle bordered arrow buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 0.dp),
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tokens.subtleSurface)
+                    .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(10.dp))
                     .clickable {
                         VibrationHelper.click(context)
                         val prev = selectedDate.minusDays(7)
@@ -254,22 +242,25 @@ fun WeekStripView(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = "Previous Week",
-                    tint = tokens.textSecondary,
-                    modifier = Modifier.size(22.dp)
+                    tint = tokens.textPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
             Text(
-                text = "${selectedDate.month.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.uppercase(locale) }} ${selectedDate.year}",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = "${selectedDate.month.getDisplayName(JavaTextStyle.FULL, locale).replaceFirstChar { it.uppercase(locale) }} ${selectedDate.year}",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.2.sp,
                 color = tokens.textPrimary
             )
 
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tokens.subtleSurface)
+                    .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(10.dp))
                     .clickable {
                         VibrationHelper.click(context)
                         val next = selectedDate.plusDays(7)
@@ -281,15 +272,14 @@ fun WeekStripView(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "Next Week",
-                    tint = tokens.textSecondary,
-                    modifier = Modifier.size(22.dp)
+                    tint = tokens.textPrimary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Continuous 1:1 Horizontal Date Line with Centered Date
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val sidePadding = remember(maxWidth) {
                 ((maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)
@@ -308,34 +298,29 @@ fun WeekStripView(
                     val isToday = day == LocalDate.now()
 
                     val dayName = remember(day, locale) {
-                        day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                        day.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, locale)
                             .take(3)
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                            .uppercase(locale)
                     }
 
-                    val shape = RoundedCornerShape(16.dp)
-                    val bg = when {
-                        isSelected -> if (tokens.isDark) tokens.primaryAccent else Color(0xFFD4E2ED)
-                        else -> Color.Transparent
-                    }
-                    val fg = when {
-                        isSelected -> if (tokens.isDark) Color.Black else Color(0xFF1E293B)
-                        else -> tokens.textSecondary
-                    }
+                    val shape = RoundedCornerShape(14.dp)
+                    val bg = if (isSelected) tokens.primaryAccent else tokens.subtleSurface.copy(alpha = 0.55f)
+                    val fgPrimary = if (isSelected) tokens.onPrimaryAccent else tokens.textPrimary
+                    val fgSecondary = if (isSelected) tokens.onPrimaryAccent.copy(alpha = 0.85f) else tokens.textSecondary
 
                     Box(
                         modifier = Modifier
                             .width(itemWidth)
                             .height(WeekStripDayItemHeight)
-                            .then(
-                                if (isSelected) Modifier.shadow(4.dp, shape, spotColor = Color.Black.copy(alpha = 0.2f))
-                                else Modifier
-                            )
                             .clip(shape)
                             .background(bg)
                             .border(
-                                width = if (isToday && !isSelected) 1.dp else 0.dp,
-                                color = if (isToday && !isSelected) tokens.primaryAccent.copy(alpha = 0.5f) else Color.Transparent,
+                                width = 1.dp,
+                                color = when {
+                                    isSelected -> tokens.primaryAccent
+                                    isToday -> tokens.primaryAccent.copy(alpha = 0.55f)
+                                    else -> Color.Transparent
+                                },
                                 shape = shape
                             )
                             .clickable {
@@ -348,9 +333,7 @@ fun WeekStripView(
                                             DateLineScrollerHelper.indexForDate(action.date, baseAnchor)
                                         )
                                     }
-                                    is DateLineScrollerHelper.TapAction.IgnoreDoubleTap -> {
-                                        // Double click intentionally does nothing
-                                    }
+                                    is DateLineScrollerHelper.TapAction.IgnoreDoubleTap -> {}
                                     is DateLineScrollerHelper.TapAction.SelectToday -> {
                                         VibrationHelper.confirm(context)
                                         onDateSelected(action.today)
@@ -369,17 +352,30 @@ fun WeekStripView(
                         ) {
                             Text(
                                 text = dayName,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = fg
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp,
+                                color = fgSecondary
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = day.dayOfMonth.toString(),
-                                fontSize = 16.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isSelected) fg else tokens.textPrimary
+                                style = TextStyle(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = fgPrimary,
+                                    fontFeatureSettings = "tnum"
+                                )
                             )
+                            if (isToday) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) tokens.onPrimaryAccent else tokens.primaryAccent)
+                                )
+                            }
                         }
                     }
                 }

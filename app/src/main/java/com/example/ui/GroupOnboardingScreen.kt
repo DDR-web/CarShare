@@ -117,28 +117,38 @@ fun GroupOnboardingScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Hero icon + car preview
+            // Hero icon badge with architectural squircle frame
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(tokens.primaryAccent.copy(alpha = 0.14f)),
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(tokens.accentSoftBg)
+                    .border(1.5.dp, tokens.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.DirectionsCar,
                     contentDescription = null,
                     tint = tokens.primaryAccent,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
+                text = "CARSHARE",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 2.sp,
+                color = tokens.primaryAccent
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
                 text = strings.welcomeTitle,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp,
                 color = tokens.textPrimary,
                 textAlign = TextAlign.Center
             )

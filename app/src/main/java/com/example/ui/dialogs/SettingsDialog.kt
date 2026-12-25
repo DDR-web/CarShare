@@ -146,8 +146,9 @@ fun SettingsDialog(
                 .padding(horizontal = 14.dp, vertical = 10.dp)
                 .heightIn(max = 780.dp),
             shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, tokens.surfaceBorder),
             colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = if (tokens.isDark) 0.dp else 4.dp)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Header: title + close
@@ -158,12 +159,22 @@ fun SettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = activeStrings.settings,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = tokens.textPrimary
-                    )
+                    Column {
+                        Text(
+                            text = "CARSHARE",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.4.sp,
+                            color = tokens.textSecondary
+                        )
+                        Text(
+                            text = activeStrings.settings,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                            color = tokens.textPrimary
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .size(34.dp)

@@ -95,8 +95,9 @@ fun ProfileCustomizationDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, tokens.surfaceBorder),
             colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = if (tokens.isDark) 0.dp else 4.dp)
         ) {
             Column(
                 modifier = Modifier

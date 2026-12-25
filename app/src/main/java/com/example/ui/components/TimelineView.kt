@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,8 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Prenotazione
@@ -106,105 +114,169 @@ fun TimelineView(
         }
     }
 
-    // Filter bookings for the selected date and sort chronologically by parsed start time
-    val dayBookings = bookings.filter {
-        val parsed = AvailabilityHelper.parseDate(it.data)
-        parsed == selectedDate
-    }.sortedWith(compareBy<Prenotazione> { AvailabilityHelper.parseTime(it.oraInizio) ?: LocalTime.MAX }.thenBy { it.oraInizio })
+    val dayBookings = remember(bookings, selectedDate) {
+        bookings.filter {
+            AvailabilityHelper.parseDate(it.data) == selectedDate
+        }.sortedWith(
+            compareBy<Prenotazione> { AvailabilityHelper.parseTime(it.oraInizio) ?: LocalTime.MAX }
+                .thenBy { it.oraInizio }
+        )
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp)
+            .padding(top = 4.dp, bottom = 2.dp)
     ) {
-        // Horizontal time axis across all days
         val nowFraction = TimelineUtils.timeToFraction(nowTime, 8, 20)
 
+        // Precision Horizontal Timeline Bar with Booking Blocks overlaid!
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
-            // Time axis labels
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("08:00", fontSize = 10.sp, color = tokens.textSecondary.copy(alpha = 0.7f))
-                Text("12:00", fontSize = 10.sp, color = tokens.textSecondary.copy(alpha = 0.7f))
-                Text("16:00", fontSize = 10.sp, color = tokens.textSecondary.copy(alpha = 0.7f))
-                Text("20:00", fontSize = 10.sp, color = tokens.textSecondary.copy(alpha = 0.7f))
+                listOf("08:00", "12:00", "16:00", "20:00").forEach { tick ->
+                    Text(
+                        text = tick,
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.textSecondary.copy(alpha = 0.78f),
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
             }
 
-            // Axis track with vertical dashed line indicator when isToday
+            Spacer(modifier = Modifier.height(6.dp))
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(20.dp)
+                    .height(22.dp)
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Horizontal track
+                    val trackY = size.height * 0.5f
+                    // Rounded base track
                     drawLine(
                         color = tokens.timelineTrackColor,
-                        start = Offset(0f, size.height * 0.5f),
-                        end = Offset(size.width, size.height * 0.5f),
-                        strokeWidth = 2f
+                        start = Offset(0f, trackY),
+                        end = Offset(size.width, trackY),
+                        strokeWidth = 6.dp.toPx(),
+                        cap = StrokeCap.Round
                     )
-                    // Vertical dashed line for Now
+
+                    // Render colored reservation spans directly on the axis bar
+                    dayBookings.forEach { booking ->
+                        val start = AvailabilityHelper.parseTime(booking.oraInizio) ?: return@forEach
+                        val end = AvailabilityHelper.parseTime(booking.oraFine) ?: return@forEach
+                        val startF = TimelineUtils.timeToFraction(start, 8, 20)
+                        val endF = if (end == LocalTime.MIDNIGHT && start != LocalTime.MIDNIGHT) 1f
+                        else TimelineUtils.timeToFraction(end, 8, 20)
+                        val userIdx = DriverLabelFormatter.findUserIndex(booking.conducente, allUsers)
+                        val segColor = when (userIdx) {
+                            0 -> tokens.user1PillText
+                            1 -> tokens.user2PillText
+                            2 -> Color(0xFF7E22CE)
+                            3 -> Color(0xFFB45309)
+                            else -> tokens.primaryAccent
+                        }
+                        if (endF > startF) {
+                            drawLine(
+                                color = segColor.copy(alpha = 0.85f),
+                                start = Offset(size.width * startF, trackY),
+                                end = Offset(size.width * endF, trackY),
+                                strokeWidth = 6.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+
+                    // Crisp glowing NOW marker
                     if (isToday) {
                         val x = size.width * nowFraction
                         drawLine(
                             color = tokens.timelineNowMarker,
-                            start = Offset(x, 0f),
-                            end = Offset(x, size.height),
-                            strokeWidth = 3f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            start = Offset(x, 1.dp.toPx()),
+                            end = Offset(x, size.height - 1.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = tokens.timelineNowMarker,
+                            radius = 4.5.dp.toPx(),
+                            center = Offset(x, trackY)
+                        )
+                        drawCircle(
+                            color = tokens.cardBackground,
+                            radius = 2.dp.toPx(),
+                            center = Offset(x, trackY)
                         )
                     }
                 }
             }
         }
 
+        Spacer(modifier = Modifier.height(4.dp))
+
         if (dayBookings.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(TimelineEmptyStateHeight),
+                    .height(TimelineEmptyStateHeight)
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(tokens.subtleSurface.copy(alpha = 0.55f))
+                    .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = strings.noBookings,
-                    fontSize = 14.sp,
-                    color = tokens.textSecondary,
-                    textAlign = TextAlign.Center
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = tokens.textSecondary.copy(alpha = 0.55f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.noBookings,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         } else {
-            // Booking pills list with user-specific color styling
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 4.dp)
                     .defaultMinSize(minHeight = TimelineEmptyStateHeight),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 dayBookings.forEach { booking ->
                     val userIndex = DriverLabelFormatter.findUserIndex(booking.conducente, allUsers)
                     val isUser1 = userIndex == 0 || (userIndex == -1 && user1Name.isNotBlank() && booking.conducente.contains(user1Name, ignoreCase = true))
                     val isUser2 = userIndex == 1 || (userIndex == -1 && user2Name.isNotBlank() && booking.conducente.contains(user2Name, ignoreCase = true))
+                    val accentColor = when {
+                        isUser1 -> tokens.user1PillText
+                        isUser2 -> tokens.user2PillText
+                        userIndex == 2 -> Color(0xFF7E22CE)
+                        userIndex == 3 -> Color(0xFFB45309)
+                        else -> tokens.primaryAccent
+                    }
                     val pillBg = when {
                         isUser1 -> tokens.user1PillBg
                         isUser2 -> tokens.user2PillBg
                         userIndex == 2 -> Color(0xFFF3E8FF)
                         userIndex == 3 -> Color(0xFFFEF3C7)
-                        else -> tokens.user1PillBg.copy(alpha = 0.6f)
-                    }
-                    val pillTextColor = when {
-                        isUser1 -> tokens.user1PillText
-                        isUser2 -> tokens.user2PillText
-                        userIndex == 2 -> Color(0xFF7E22CE)
-                        userIndex == 3 -> Color(0xFFB45309)
-                        else -> tokens.textPrimary
+                        else -> tokens.subtleSurface
                     }
                     val userPrefix = DriverLabelFormatter.format(
                         conducente = booking.conducente,
@@ -219,35 +291,54 @@ fun TimelineView(
                     val isBookingActiveNow = isToday && start != null && end != null &&
                         AvailabilityHelper.isWithinBookingRange(nowTime, start, end)
 
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(pillBg)
+                            .border(
+                                width = 1.dp,
+                                color = if (isBookingActiveNow) tokens.statusRed.copy(alpha = 0.6f)
+                                else accentColor.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
                             .clickable {
                                 VibrationHelper.click(context)
                                 onBookingClick(booking)
                             }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        // Left accent driver initial badge
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accentColor.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "$userPrefix • ${booking.oraInizio} - ${booking.oraFine}",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = pillTextColor
-                                )
+                            Text(
+                                text = userPrefix.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accentColor
+                            )
+                        }
 
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = userPrefix,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 if (isBookingActiveNow) {
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
@@ -256,23 +347,43 @@ fun TimelineView(
                                     ) {
                                         Text(
                                             text = strings.activeNow,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.6.sp,
                                             color = Color.White
                                         )
                                     }
                                 }
                             }
-
                             if (booking.note.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.height(1.dp))
                                 Text(
                                     text = booking.note,
                                     fontSize = 12.sp,
-                                    color = pillTextColor.copy(alpha = 0.8f),
-                                    maxLines = 1
+                                    color = accentColor.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(tokens.cardBackground.copy(alpha = if (tokens.isDark) 0.45f else 0.75f))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "${booking.oraInizio}–${booking.oraFine}",
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
                         }
                     }
                 }

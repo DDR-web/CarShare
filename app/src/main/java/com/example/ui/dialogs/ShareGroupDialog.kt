@@ -79,14 +79,14 @@ fun ShareGroupDialog(
     val qrBitmap = remember(qrPayload) { QrCodeHelper.generateQrBitmap(qrPayload, sizePx = 560) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .heightIn(max = 720.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = tokens.cardBackground),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+                .padding(horizontal = 8.dp)
+                .heightIn(max = 720.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(tokens.cardBackground)
+                .border(1.dp, tokens.surfaceBorder, RoundedCornerShape(28.dp))
         ) {
             Column(
                 modifier = Modifier

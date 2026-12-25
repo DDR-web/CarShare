@@ -1,12 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,24 +27,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.avatar.AnimalAvatarBadge
@@ -50,7 +48,6 @@ import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.LocalThemeTokens
 import com.example.ui.util.ProfilePhotoHelper
 import com.example.ui.util.VibrationHelper
-import java.io.File
 
 /** Extra header height that lies behind the top of the car render. */
 val CarOverlapExtra = 42.dp
@@ -72,16 +69,24 @@ fun HeaderStatusBar(
     val tokens = LocalThemeTokens.current
     val context = LocalContext.current
 
-    // Pulsing animation for the status dot
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+    val infiniteTransition = rememberInfiniteTransition(label = "statusBeacon")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.35f,
+        targetValue = 1.65f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
         ),
         label = "pulseScale"
+    )
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulseAlpha"
     )
 
     val targetDotColor = if (isAvailable) tokens.statusGreen else tokens.statusRed
@@ -99,31 +104,55 @@ fun HeaderStatusBar(
                 }
             )
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp + CarOverlapExtra)
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 6.dp + CarOverlapExtra)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Top Row: Greeting & Profile
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Editorial top row: brand micro-label + bold greeting + status-ringed avatar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = strings.greeting(effectiveUserName),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.textPrimary
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(tokens.primaryAccent)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "CARSHARE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.8.sp,
+                            color = tokens.textSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = strings.greeting(effectiveUserName),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp,
+                        color = tokens.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Avatar wrapped in live availability ring
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .shadow(4.dp, CircleShape)
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, animatedDotColor.copy(alpha = 0.85f), CircleShape)
+                        .padding(3.dp)
                         .clip(CircleShape)
                         .background(tokens.statusCardBg)
-                        .border(1.5.dp, tokens.primaryAccent.copy(alpha = 0.5f), CircleShape)
                         .clickable {
                             VibrationHelper.click(context)
                             onProfileClick()
@@ -139,72 +168,80 @@ fun HeaderStatusBar(
                                 bitmap = bitmap,
                                 contentDescription = "Profile Photo",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(38.dp)
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.AccountCircle,
                                 contentDescription = "Profile",
                                 tint = tokens.textPrimary,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     } else {
                         val avatar = AnimalAvatars.findById(profileAvatarId)
                             ?: AnimalAvatars.AVATAR_LIST[0]
-                        AnimalAvatarBadge(avatar = avatar, size = 38.dp)
+                        AnimalAvatarBadge(avatar = avatar, size = 40.dp)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Floating Status Pill
-            Surface(
+            // Cockpit Live Status Strip
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 6.dp,
-                        shape = RoundedCornerShape(24.dp),
-                        spotColor = Color.Black.copy(alpha = 0.08f)
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                color = tokens.statusCardBg
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(tokens.cardBackground.copy(alpha = if (tokens.isDark) 0.86f else 0.92f))
+                    .border(1.dp, animatedDotColor.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    // Glowing dot with outer pulse halo
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier.size(20.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(12.dp)
                                 .scale(pulseScale)
                                 .clip(CircleShape)
-                                .background(animatedDotColor.copy(alpha = 0.25f))
+                                .background(animatedDotColor.copy(alpha = pulseAlpha))
                         )
                         Box(
                             modifier = Modifier
-                                .size(10.dp)
+                                .size(9.dp)
                                 .clip(CircleShape)
                                 .background(animatedDotColor)
                         )
                     }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = statusText,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
                         color = tokens.textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(animatedDotColor.copy(alpha = if (tokens.isDark) 0.22f else 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (isAvailable) "LIVE" else strings.activeNow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.1.sp,
+                        color = animatedDotColor
                     )
                 }
             }

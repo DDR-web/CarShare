@@ -523,13 +523,13 @@ fun HomeScreenContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                // Tall, ultra-soft top backdrop gradient that fades seamlessly into screenBackground behind CarPlatformCard
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp)
-                        .background(Brush.verticalGradient(tokens.headerGradient))
-                )
+        // Tall atmospheric top backdrop gradient that fades seamlessly into screenBackground
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(360.dp)
+                .background(Brush.verticalGradient(tokens.headerGradient))
+        )
 
                 Column(
                     modifier = Modifier.fillMaxWidth()
